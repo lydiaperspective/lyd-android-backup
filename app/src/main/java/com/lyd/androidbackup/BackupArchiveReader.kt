@@ -246,8 +246,20 @@ object BackupMediaRestorer {
 
     private fun restoreIndex(context: Context, zip: ZipFile, indexName: String): Int {
         val entry = zip.getEntry(indexName) ?: return 0
-        val json = zip.getInputStream(entry).bufferedReader(Charsets.UTF_8).use { it.readText() }
-        val index = JSONArray(json)
+        if (entry.size > 32L * 1024 * 1024) throw IOException("$indexName exceeds the safe size limit.")
+        val jsonBytes = java.io.ByteArrayOutputStream()
+        zip.getInputStream(entry).use { input ->
+            val buffer = ByteArray(8192)
+            var total = 0L
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > 32L * 1024 * 1024) throw IOException("$indexName exceeds the safe size limit.")
+                jsonBytes.write(buffer, 0, count)
+            }
+        }
+        val index = JSONArray(jsonBytes.toString(Charsets.UTF_8.name()))
         var restored = 0
         for (i in 0 until index.length()) {
             val item = index.optJSONObject(i) ?: continue
@@ -265,7 +277,7 @@ object BackupMediaRestorer {
                 else -> MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
             }
             val displayName = item.optString("display_name").takeIf { it.isNotBlank() && it != "null" }
-                ?.replace(Regex("[\\\\/\\\\x00-\\\\x1F]"), "_") ?: "restored-media-$i"
+                ?.filter { it.isLetterOrDigit() || it in " ._-()" } ?: "restored-media-$i"
             val mime = item.optString("mime_type").takeIf { it.isNotBlank() && it != "null" }
                 ?: if (isAudio) "application/octet-stream" else if (isVideo) "video/mp4" else "image/jpeg"
             val folder = when {
