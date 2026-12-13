@@ -67,7 +67,7 @@ private fun BackupHome() {
     var pendingCategories by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     val documentLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/zip")
+        ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
         if (uri != null) {
             working = true
@@ -92,11 +92,11 @@ private fun BackupHome() {
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
-        if (results.values.all { it }) {
-            showPasswordDialog = true
-        } else {
-            status = "Some required permissions were denied. Enable them in Android Settings to include those categories."
+        val denied = results.filterValues { !it }.keys
+        if (denied.isNotEmpty()) {
+            status = "Some permissions were denied. Those categories will be marked as unavailable; the other selected categories can still be backed up."
         }
+        showPasswordDialog = true
     }
 
     fun requestDestination() {
