@@ -28,6 +28,7 @@ data class ArchiveInspection(
     val callLogs: JSONArray,
     val sms: JSONArray,
     val mms: JSONArray,
+    val pendingMms: JSONArray,
     val settings: JSONArray,
     val mediaCounts: Map<String, Int>
 ) {
@@ -82,12 +83,13 @@ object BackupArchiveReader {
                 val callLogs = readArray(zip, "call-logs.json")
                 val sms = readArray(zip, "sms.json")
                 val mms = readArray(zip, "mms.json")
+                val pendingMms = readArray(zip, "pending-mms.json")
                 val settings = readArray(zip, "device-settings.json")
                 val media = mapOf(
                     "photos" to readArray(zip, "photos-index.json").length(),
                     "audio" to readArray(zip, "audio-index.json").length()
                 )
-                return ArchiveInspection(decrypted, manifest, contacts, callLogs, sms, mms, settings, media)
+                return ArchiveInspection(decrypted, manifest, contacts, callLogs, sms, mms, pendingMms, settings, media)
             }
         } catch (error: Exception) {
             decrypted.delete()
@@ -515,3 +517,53 @@ object BackupMmsRestorer {
         return restored
     }
 }
+
+
+/**
+ * Restores raw incoming MMS WAP Push payloads to app-private storage for later recovery.
+ * This does not decode them or make them appear in the system messaging inbox.
+ */
+object BackupPendingMmsRestorer {
+    private const val MAX_PAYLOAD_BYTES = 32L * 1024 * 1024
+
+    fun restore(context: Context, entries: JSONArray, archive: File): Int {
+        if (entries.length() == 0) return 0
+        val directory = File(context.filesDir, "pending-mms").apply { mkdirs() }
+        var restored = 0
+        ZipFile(archive).use { zip ->
+            for (index in 0 until entries.length()) {
+                val item = entries.optJSONObject(index) ?: continue
+                val path = item.optString("archive_path")
+                if (!path.startsWith("pending-mms/") || path.contains("..") || path.startsWith("/")) {
+                    throw IOException("A retained MMS payload path is invalid.")
+                }
+                val source = zip.getEntry(path) ?: throw IOException("A retained MMS payload is missing from the archive.")
+                if (source.size < 0 || source.size > MAX_PAYLOAD_BYTES) {
+                    throw IOException("A retained MMS payload exceeds the 32 MB restore limit.")
+                }
+                val target = File(directory, "restored-${System.currentTimeMillis()}-$index.pdu")
+                try {
+                    zip.getInputStream(source).use { input ->
+                        target.outputStream().use { output ->
+                            val buffer = ByteArray(16 * 1024)
+                            var total = 0L
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                if (total > MAX_PAYLOAD_BYTES) throw IOException("A retained MMS payload exceeds the 32 MB restore limit.")
+                                output.write(buffer, 0, count)
+                            }
+                        }
+                    }
+                    restored++
+                } catch (error: Exception) {
+                    target.delete()
+                    throw error
+                }
+            }
+        }
+        return restored
+    }
+}
+
