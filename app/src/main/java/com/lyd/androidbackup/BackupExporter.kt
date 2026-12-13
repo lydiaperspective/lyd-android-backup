@@ -1,0 +1,193 @@
+package com.lyd.androidbackup
+
+import android.content.Context
+import android.net.Uri
+import android.provider.CallLog
+import android.provider.ContactsContract
+import android.provider.Telephony
+import android.content.pm.PackageManager
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedWriter
+import java.io.OutputStreamWriter
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/**
+ * Writes a portable ZIP archive. Each category is isolated so a permission or
+ * provider failure is recorded in the manifest rather than losing the archive.
+ */
+object BackupExporter {
+    fun export(context: Context, destination: Uri, selected: Set<String>) {
+        val resolver = context.contentResolver
+        val report = JSONObject()
+        val createdAt = System.currentTimeMillis()
+
+        resolver.openOutputStream(destination, "w")?.use { raw ->
+            ZipOutputStream(raw).use { zip ->
+                fun addJson(name: String, data: JSONArray) {
+                    zip.putNextEntry(ZipEntry(name))
+                    val writer = BufferedWriter(OutputStreamWriter(zip, Charsets.UTF_8))
+                    writer.write(data.toString(2))
+                    writer.flush()
+                    zip.closeEntry()
+                }
+
+                fun runCategory(id: String, file: String, block: () -> JSONArray) {
+                    if (id !in selected) return
+                    try {
+                        val data = block()
+                        addJson(file, data)
+                        report.put(id, JSONObject().put("status", "success").put("records", data.length()))
+                    } catch (e: SecurityException) {
+                        report.put(id, JSONObject().put("status", "permission_denied").put("detail", e.message ?: "Permission denied"))
+                    } catch (e: Exception) {
+                        report.put(id, JSONObject().put("status", "error").put("detail", e.message ?: e.javaClass.simpleName))
+                    }
+                }
+
+                runCategory("contacts", "contacts.json") { exportContacts(context) }
+                runCategory("call_logs", "call-logs.json") { exportCallLogs(context) }
+                runCategory("sms", "sms.json") { exportSms(context) }
+                runCategory("apps", "installed-apps.json") { exportApps(context) }
+
+                if ("rcs" in selected) {
+                    report.put("rcs", JSONObject().put("status", "unsupported")
+                        .put("detail", "RCS messages are not exposed through a general public Android API."))
+                }
+
+                val manifest = JSONObject()
+                    .put("format", "lydbackup")
+                    .put("format_version", 1)
+                    .put("created_at_epoch_ms", createdAt)
+                    .put("device", JSONObject()
+                        .put("manufacturer", android.os.Build.MANUFACTURER)
+                        .put("model", android.os.Build.MODEL)
+                        .put("android_release", android.os.Build.VERSION.RELEASE)
+                        .put("sdk_int", android.os.Build.VERSION.SDK_INT))
+                    .put("categories", report)
+
+                zip.putNextEntry(ZipEntry("manifest.json"))
+                zip.write(manifest.toString(2).toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+        } ?: throw IllegalStateException("Could not open the selected backup destination.")
+    }
+
+    private fun exportContacts(context: Context): JSONArray {
+        val result = JSONArray()
+        val resolver = context.contentResolver
+        val projection = arrayOf(
+            ContactsContract.Contacts._ID,
+            ContactsContract.Contacts.DISPLAY_NAME,
+            ContactsContract.Contacts.HAS_PHONE_NUMBER
+        )
+        resolver.query(ContactsContract.Contacts.CONTENT_URI, projection, null, null, null)?.use { cursor ->
+            val idCol = cursor.getColumnIndexOrThrow(ContactsContract.Contacts._ID)
+            val nameCol = cursor.getColumnIndexOrThrow(ContactsContract.Contacts.DISPLAY_NAME)
+            val hasPhoneCol = cursor.getColumnIndexOrThrow(ContactsContract.Contacts.HAS_PHONE_NUMBER)
+            while (cursor.moveToNext()) {
+                val id = cursor.getString(idCol)
+                val contact = JSONObject()
+                    .put("display_name", cursor.getString(nameCol))
+                    .put("phones", JSONArray())
+                    .put("emails", JSONArray())
+
+                if (cursor.getInt(hasPhoneCol) > 0) {
+                    resolver.query(
+                        ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                        arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER, ContactsContract.CommonDataKinds.Phone.TYPE),
+                        "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID}=?",
+                        arrayOf(id), null
+                    )?.use { phones ->
+                        while (phones.moveToNext()) {
+                            contact.getJSONArray("phones").put(JSONObject()
+                                .put("number", phones.getString(0))
+                                .put("type", phones.getInt(1)))
+                        }
+                    }
+                }
+                resolver.query(
+                    ContactsContract.CommonDataKinds.Email.CONTENT_URI,
+                    arrayOf(ContactsContract.CommonDataKinds.Email.ADDRESS, ContactsContract.CommonDataKinds.Email.TYPE),
+                    "${ContactsContract.CommonDataKinds.Email.CONTACT_ID}=?",
+                    arrayOf(id), null
+                )?.use { emails ->
+                    while (emails.moveToNext()) {
+                        contact.getJSONArray("emails").put(JSONObject()
+                            .put("address", emails.getString(0))
+                            .put("type", emails.getInt(1)))
+                    }
+                }
+                result.put(contact)
+            }
+        }
+        return result
+    }
+
+    private fun exportCallLogs(context: Context): JSONArray {
+        val result = JSONArray()
+        val projection = arrayOf(
+            CallLog.Calls.NUMBER, CallLog.Calls.DATE, CallLog.Calls.DURATION,
+            CallLog.Calls.TYPE, CallLog.Calls.CACHED_NAME, CallLog.Calls.PHONE_ACCOUNT_ID
+        )
+        context.contentResolver.query(CallLog.Calls.CONTENT_URI, projection, null, null, "${CallLog.Calls.DATE} DESC")?.use { cursor ->
+            while (cursor.moveToNext()) {
+                result.put(JSONObject()
+                    .put("number", cursor.getString(0))
+                    .put("date_epoch_ms", cursor.getLong(1))
+                    .put("duration_seconds", cursor.getLong(2))
+                    .put("type", cursor.getInt(3))
+                    .put("cached_name", cursor.getString(4))
+                    .put("phone_account_id", cursor.getString(5)))
+            }
+        }
+        return result
+    }
+
+    private fun exportSms(context: Context): JSONArray {
+        val result = JSONArray()
+        val projection = arrayOf(
+            Telephony.Sms.ADDRESS, Telephony.Sms.DATE, Telephony.Sms.DATE_SENT,
+            Telephony.Sms.TYPE, Telephony.Sms.BODY, Telephony.Sms.READ,
+            Telephony.Sms.THREAD_ID
+        )
+        context.contentResolver.query(Telephony.Sms.CONTENT_URI, projection, null, null, "${Telephony.Sms.DATE} ASC")?.use { cursor ->
+            while (cursor.moveToNext()) {
+                result.put(JSONObject()
+                    .put("address", cursor.getString(0))
+                    .put("date_epoch_ms", cursor.getLong(1))
+                    .put("date_sent_epoch_ms", cursor.getLong(2))
+                    .put("type", cursor.getInt(3))
+                    .put("body", cursor.getString(4))
+                    .put("read", cursor.getInt(5) != 0)
+                    .put("thread_id", cursor.getLong(6)))
+            }
+        }
+        return result
+    }
+
+    @Suppress("DEPRECATION")
+    private fun exportApps(context: Context): JSONArray {
+        val result = JSONArray()
+        val pm = context.packageManager
+        val intent = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+        val activities = pm.queryIntentActivities(intent, 0)
+        val seen = HashSet<String>()
+        for (resolved in activities) {
+            val packageName = resolved.activityInfo?.packageName ?: continue
+            if (!seen.add(packageName)) continue
+            try {
+                val info = pm.getPackageInfo(packageName, 0)
+                result.put(JSONObject()
+                    .put("package_name", packageName)
+                    .put("version_name", info.versionName)
+                    .put("version_code", if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong())
+                    .put("label", resolved.loadLabel(pm).toString()))
+            } catch (_: PackageManager.NameNotFoundException) {
+                // The package may have been removed while the inventory was collected.
+            }
+        }
+        return result
+    }
+}
