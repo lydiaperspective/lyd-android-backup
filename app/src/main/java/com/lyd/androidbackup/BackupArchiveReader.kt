@@ -564,7 +564,7 @@ object BackupMmsRestorer {
                             put("type", address.optInt("type", 151))
                             put("charset", address.optInt("charset", 106))
                         }
-                        if (resolver.insert(Telephony.Mms.Addr.CONTENT_URI, addressValues) == null) {
+                        if (resolver.insert(Uri.withAppendedPath(Telephony.Mms.CONTENT_URI, "$messageId/addr"), addressValues) == null) {
                             throw IOException("Android could not restore an MMS address.")
                         }
                     }
