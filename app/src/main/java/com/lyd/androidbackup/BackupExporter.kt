@@ -10,6 +10,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedWriter
 import java.io.OutputStreamWriter
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.CipherOutputStream
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -18,13 +25,32 @@ import java.util.zip.ZipOutputStream
  * provider failure is recorded in the manifest rather than losing the archive.
  */
 object BackupExporter {
-    fun export(context: Context, destination: Uri, selected: Set<String>) {
+    fun export(context: Context, destination: Uri, selected: Set<String>, password: CharArray) {
         val resolver = context.contentResolver
         val report = JSONObject()
         val createdAt = System.currentTimeMillis()
 
-        resolver.openOutputStream(destination, "w")?.use { raw ->
-            ZipOutputStream(raw).use { zip ->
+        require(password.size >= 12) { "Choose a backup password with at least 12 characters." }
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
+        val keySpec = PBEKeySpec(password, salt, 210_000, 256)
+        val keyBytes = try {
+            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(keySpec).encoded
+        } finally {
+            keySpec.clearPassword()
+        }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(Cipher.ENCRYPT_MODE, SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(128, iv))
+        }
+        keyBytes.fill(0)
+        val raw = resolver.openOutputStream(destination, "w")
+            ?: throw IllegalStateException("Could not open the selected backup destination.")
+        raw.use { output ->
+            output.write("LYDBKUP1".toByteArray(Charsets.US_ASCII))
+            output.write(salt)
+            output.write(iv)
+            CipherOutputStream(output, cipher).use { encrypted ->
+            ZipOutputStream(encrypted).use { zip ->
                 fun addJson(name: String, data: JSONArray) {
                     zip.putNextEntry(ZipEntry(name))
                     val writer = BufferedWriter(OutputStreamWriter(zip, Charsets.UTF_8))
@@ -71,7 +97,8 @@ object BackupExporter {
                 zip.write(manifest.toString(2).toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
             }
-        } ?: throw IllegalStateException("Could not open the selected backup destination.")
+            }
+        }
     }
 
     private fun exportContacts(context: Context): JSONArray {
