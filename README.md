@@ -5,13 +5,22 @@ A native Kotlin/Jetpack Compose Android backup utility for user-accessible devic
 ## Current MVP
 
 - Material 3 dark interface with independent category switches.
-- User-selected destination via Android's Storage Access Framework.
+- Destination choices for phone storage, USB-C storage and network storage.
+- Android Storage Access Framework file picker for choosing the final archive location.
 - ZIP archive with a versioned `manifest.json`.
 - Contacts export to JSON (names, phone numbers and email addresses).
 - Call-log export to JSON.
 - SMS export to JSON, subject to Android permission availability.
 - Launcher-visible installed-app inventory (package, version and label).
 - Per-category error reporting inside the archive manifest.
+
+## Backup destinations
+
+- **Internal storage:** Choose a folder on the phone in the Android system file picker.
+- **USB-C storage:** Connect a USB drive, then choose it in the same picker.
+- **SMB/NAS:** Choose an SMB share exposed by an installed Android Storage Access Framework document provider. Android does not include a universal SMB document provider, so the availability and authentication UI depend on the provider/file-picker installed on the device. The app writes the archive through the provider's document URI and does not store NAS passwords.
+
+The destination labels guide the user, while the system picker grants access to the actual location. For SMB, install or enable a file provider that exposes the NAS share as a document location.
 
 ## Build
 
