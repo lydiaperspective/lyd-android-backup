@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.ContactsContract
 import android.provider.CallLog
 import android.provider.MediaStore
+import android.provider.Settings
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -25,6 +26,7 @@ data class ArchiveInspection(
     val contacts: JSONArray,
     val callLogs: JSONArray,
     val sms: JSONArray,
+    val settings: JSONArray,
     val mediaCounts: Map<String, Int>
 ) {
     fun deleteTemporaryFile() {
@@ -77,11 +79,12 @@ object BackupArchiveReader {
                 val contacts = readArray(zip, "contacts.json")
                 val callLogs = readArray(zip, "call-logs.json")
                 val sms = readArray(zip, "sms.json")
+                val settings = readArray(zip, "device-settings.json")
                 val media = mapOf(
                     "photos" to readArray(zip, "photos-index.json").length(),
                     "audio" to readArray(zip, "audio-index.json").length()
                 )
-                return ArchiveInspection(decrypted, manifest, contacts, callLogs, sms, media)
+                return ArchiveInspection(decrypted, manifest, contacts, callLogs, sms, settings, media)
             }
         } catch (error: Exception) {
             decrypted.delete()
@@ -327,6 +330,36 @@ object BackupMediaRestorer {
                 context.contentResolver.delete(destination, null, null)
                 throw error
             }
+        }
+        return restored
+    }
+}
+
+
+object BackupSettingsRestorer {
+    private val allowedKeys = setOf(
+        Settings.System.FONT_SCALE,
+        Settings.System.SCREEN_BRIGHTNESS,
+        Settings.System.SCREEN_BRIGHTNESS_MODE,
+        Settings.System.SCREEN_OFF_TIMEOUT,
+        Settings.System.ACCELEROMETER_ROTATION,
+        Settings.System.TIME_12_24,
+        Settings.System.SOUND_EFFECTS_ENABLED,
+        Settings.System.HAPTIC_FEEDBACK_ENABLED,
+        Settings.System.VIBRATE_WHEN_RINGING
+    )
+
+    fun restore(context: Context, settings: JSONArray): Int {
+        if (!Settings.System.canWrite(context)) {
+            throw SecurityException("Allow Lyd Android Backup to modify system settings, then try again.")
+        }
+        var restored = 0
+        for (i in 0 until settings.length()) {
+            val item = settings.optJSONObject(i) ?: continue
+            val key = item.optString("key")
+            val value = item.optString("value")
+            if (key !in allowedKeys || value == "null") continue
+            if (Settings.System.putString(context.contentResolver, key, value)) restored++
         }
         return restored
     }
