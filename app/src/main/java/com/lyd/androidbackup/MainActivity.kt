@@ -177,7 +177,7 @@ private fun BackupHome() {
         status = "Restoring contacts…"
         scope.launch {
             val outcome = withContext(Dispatchers.IO) {
-                runCatching { BackupContactRestorer.restore(context, inspected.contacts) }
+                runCatching { BackupContactRestorer.restore(context, inspected.contacts, inspected.decryptedFile) }
             }
             working = false
             outcome.fold(
