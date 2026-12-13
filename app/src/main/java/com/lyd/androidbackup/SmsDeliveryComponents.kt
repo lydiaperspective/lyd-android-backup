@@ -40,7 +40,7 @@ class SmsDeliverReceiver : BroadcastReceiver() {
                 put(Telephony.Sms.THREAD_ID, threadId)
             }
             context.contentResolver.insert(Telephony.Sms.Inbox.CONTENT_URI, values)
-            notifyUser(context, "New text message", "A message from $address arrived while Lyd handled SMS maintenance.")
+            notifyUser(context, "New text message", "A new text message arrived while Lyd handled SMS maintenance.")
         } catch (error: Exception) {
             Log.e("LydSms", "Could not store incoming SMS", error)
         }
@@ -76,6 +76,7 @@ private fun notifyUser(context: Context, title: String, message: String) {
         .setSmallIcon(android.R.drawable.sym_action_chat)
         .setContentTitle(title)
         .setContentText(message)
+        .setVisibility(android.app.Notification.VISIBILITY_PRIVATE)
         .setAutoCancel(true)
         .build()
     runCatching { manager.notify(System.currentTimeMillis().toInt(), notification) }
