@@ -132,7 +132,9 @@ private fun BackupHome() {
                     status = "Backup authenticated and verified."
                 },
                 onFailure = {
-                    status = "Backup verification failed: ${it.message ?: "Unknown error"}"
+                    restorePasswordError = it.message ?: "Could not verify this archive."
+                    showRestorePassword = true
+                    status = "Backup verification failed. Check the password or select another archive."
                 }
             )
         }
