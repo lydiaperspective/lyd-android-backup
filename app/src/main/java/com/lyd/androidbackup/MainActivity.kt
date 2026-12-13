@@ -1,6 +1,8 @@
 package com.lyd.androidbackup
 
 import android.Manifest
+import android.content.Intent
+import android.provider.Settings
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
@@ -75,6 +77,7 @@ private fun BackupHome() {
     var contactsRestored by remember { mutableStateOf(false) }
     var callLogsRestored by remember { mutableStateOf(false) }
     var mediaRestored by remember { mutableStateOf(false) }
+    var settingsRestored by remember { mutableStateOf(false) }
 
     val documentLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -132,6 +135,7 @@ private fun BackupHome() {
                     contactsRestored = false
                     callLogsRestored = false
                     mediaRestored = false
+                    settingsRestored = false
                     showRestorePreview = true
                     status = "Backup authenticated and verified."
                 },
@@ -219,6 +223,34 @@ private fun BackupHome() {
                 }
             )
         }
+    }
+
+    fun restoreSettingsNow() {
+        val inspected = archiveInspection ?: return
+        working = true
+        status = "Restoring selected system settings…"
+        scope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching { BackupSettingsRestorer.restore(context, inspected.settings) }
+            }
+            working = false
+            outcome.fold(
+                onSuccess = {
+                    settingsRestored = true
+                    status = "Restored $it system settings."
+                },
+                onFailure = {
+                    status = "Settings restore failed: ${it.message ?: "Unknown error"}"
+                }
+            )
+        }
+    }
+
+    val settingsPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (Settings.System.canWrite(context)) restoreSettingsNow()
+        else status = "System settings access was not granted."
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -334,7 +366,7 @@ private fun BackupHome() {
             if (showLimits) {
                 item {
                     Text("Android restrictions", style = MaterialTheme.typography.titleMedium)
-                    Text("RCS messages and other apps' private data are not available through general public APIs. SMS restoration requires the default SMS role. Encrypted backup verification, contact, call-log and media restore are supported. SMS restore needs the default SMS role.",
+                    Text("RCS messages and other apps' private data are not available through general public APIs. SMS restoration requires the default SMS role. Encrypted backup verification, contacts, call logs, media and selected system settings restore are supported. SMS restore needs the default SMS role.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -414,6 +446,8 @@ private fun BackupHome() {
                     Text("SMS entries: ${inspected.sms.length()}")
                     Text("Photos/videos: ${inspected.mediaCounts["photos"] ?: 0}")
                     Text("Audio files: ${inspected.mediaCounts["audio"] ?: 0}")
+                    Text("Supported settings: ${inspected.settings.length()}")
+                    Text("System settings restore can change display, rotation, timeout and sound preferences.")
                     Text("Media restore creates new files in Pictures/Lyd Backup, Movies/Lyd Backup and Music/Lyd Backup. Existing files are not overwritten.")
                     Text("Restore actions add records; they do not remove or merge existing data. Restoring the same archive again can create duplicates.")
                     if (categories != null) {
@@ -450,6 +484,18 @@ private fun BackupHome() {
                         enabled = inspected.mediaCounts.values.sum() > 0 && !mediaRestored && !working,
                         onClick = { restoreMediaNow() }
                     ) { Text(if (mediaRestored) "Media restored" else "Restore photos, videos & audio") }
+                    TextButton(
+                        enabled = inspected.settings.length() > 0 && !settingsRestored && !working,
+                        onClick = {
+                            if (Settings.System.canWrite(context)) {
+                                restoreSettingsNow()
+                            } else {
+                                settingsPermissionLauncher.launch(
+                                    Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).setData(Uri.parse("package:${context.packageName}"))
+                                )
+                            }
+                        }
+                    ) { Text(if (settingsRestored) "Settings restored" else "Restore system settings") }
                 }
             },
             dismissButton = {
