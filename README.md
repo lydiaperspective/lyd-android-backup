@@ -11,7 +11,7 @@ A native Kotlin/Jetpack Compose Android backup utility for user-accessible devic
 - Password-protected archive with a versioned `manifest.json` inside an encrypted ZIP payload.
 - AES-256-GCM authenticated encryption, using a fresh random salt and nonce per archive.
 - PBKDF2-HMAC-SHA256 password-based key derivation (210,000 iterations).
-- Contacts export to JSON (names, phone numbers and email addresses).
+- Contacts export to JSON (names, phone numbers, email addresses, organization details, nicknames, postal addresses, birthdays/events, websites, relationships, SIP addresses, IM handles and notes where exposed by the Android Contacts provider).
 - Call-log export to JSON.
 - SMS and MMS backup to JSON indexes with binary MMS parts preserved as ZIP entries, subject to Android default-SMS-role and provider availability.
 - Photos and videos copied into the encrypted archive through MediaStore, subject to Android media permissions and Android's limited-photo selection mode.
@@ -43,7 +43,7 @@ This is not a complete device image and cannot clone every part of Android:
 
 - A normal third-party app cannot read or restore other apps' private databases or internal app data.
 - RCS messages are not exposed through a general public Android backup API. Google Messages controls its RCS implementation and storage.
-- Contacts restore is implemented for names, phone numbers and email addresses. It adds contacts as new local records and may create duplicates; it does not merge or overwrite existing contacts.
+- Contacts restore supports names, phone numbers, email addresses and common additional contact data rows including organizations, nicknames, postal addresses, birthdays/events, websites, relationships, SIP addresses, IM handles and notes. Unsupported/custom provider-specific data types and contact photos are skipped. It adds contacts as new local records and may create duplicates; it does not merge or overwrite existing contacts.
 - SMS and MMS backup/restore are implemented for messages already available in Android's telephony provider. MMS includes addresses and text/binary parts. Lyd requests Android's default SMS role before requesting SMS access or writing restored messages. Android requires the user to approve the role request; after the operation, Lyd opens Default apps so the user can select the previously active messaging app. Ordinary apps cannot silently switch the role back. Incoming SMS received while Lyd temporarily holds the role is added to the SMS provider. Incoming MMS payloads are retained privately, included in encrypted backups, and restored to private recovery storage; they are not decoded/imported into the MMS provider or displayed in the messaging inbox, so do not rely on Lyd as a full-time messaging app yet. RCS remains unavailable through the general Android APIs. Call-log restore depends on Android granting call-log write access. Media restore creates new library entries and does not overwrite existing files.
 - Installed-app export currently records launcher-visible app metadata only. It does not yet package APKs or app data.
 - RCS backup/restore, scheduled backups and incremental backups are not implemented yet.
