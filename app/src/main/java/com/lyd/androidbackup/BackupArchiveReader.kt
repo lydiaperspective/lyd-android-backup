@@ -755,6 +755,7 @@ object BackupCalendarRestorer {
                         put(CalendarContract.Attendees.ATTENDEE_STATUS, attendee.optInt("status", CalendarContract.Attendees.ATTENDEE_STATUS_NONE))
                     }
                     resolver.insert(CalendarContract.Attendees.CONTENT_URI, attendeeValues)
+                        ?: throw IOException("Android could not restore a calendar attendee.")
                 }
                 val reminders = event.optJSONArray("reminders") ?: JSONArray()
                 for (i in 0 until reminders.length()) {
@@ -765,6 +766,7 @@ object BackupCalendarRestorer {
                         put(CalendarContract.Reminders.METHOD, reminder.optInt("method", CalendarContract.Reminders.METHOD_ALERT))
                     }
                     resolver.insert(CalendarContract.Reminders.CONTENT_URI, reminderValues)
+                        ?: throw IOException("Android could not restore a calendar reminder.")
                 }
                 restored++
             } catch (error: Exception) {
