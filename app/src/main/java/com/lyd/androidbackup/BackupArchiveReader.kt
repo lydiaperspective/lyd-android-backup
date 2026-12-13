@@ -6,6 +6,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.ContactsContract
 import android.provider.CallLog
+import android.provider.MediaStore
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -223,6 +224,86 @@ object BackupCallLogRestorer {
                 throw IllegalStateException("Android did not accept a call-log entry.")
             }
             restored++
+        }
+        return restored
+    }
+}
+
+
+data class MediaRestoreResult(val photosAndVideos: Int, val audio: Int)
+
+object BackupMediaRestorer {
+    private const val MAX_MEDIA_ITEM_BYTES = 1_073_741_824L
+
+    fun restore(context: Context, inspection: ArchiveInspection): MediaRestoreResult {
+        val zip = ZipFile(inspection.decryptedFile)
+        zip.use {
+            val photos = restoreIndex(context, zip, "photos-index.json")
+            val audio = restoreIndex(context, zip, "audio-index.json")
+            return MediaRestoreResult(photos, audio)
+        }
+    }
+
+    private fun restoreIndex(context: Context, zip: ZipFile, indexName: String): Int {
+        val entry = zip.getEntry(indexName) ?: return 0
+        val json = zip.getInputStream(entry).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val index = JSONArray(json)
+        var restored = 0
+        for (i in 0 until index.length()) {
+            val item = index.optJSONObject(i) ?: continue
+            val archivePath = item.optString("archive_path")
+            if (!archivePath.startsWith("media/") || archivePath.contains("..") || archivePath.startsWith("/")) {
+                continue
+            }
+            val source = zip.getEntry(archivePath) ?: continue
+            if (source.size > MAX_MEDIA_ITEM_BYTES) throw IOException("A media item exceeds the 1 GB restore limit.")
+            val isAudio = indexName == "audio-index.json"
+            val isVideo = archivePath.startsWith("media/videos/")
+            val collection = when {
+                isAudio -> MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                isVideo -> MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                else -> MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            }
+            val displayName = item.optString("display_name").takeIf { it.isNotBlank() && it != "null" }
+                ?.replace(Regex("[\\\\/\\\\x00-\\\\x1F]"), "_") ?: "restored-media-$i"
+            val mime = item.optString("mime_type").takeIf { it.isNotBlank() && it != "null" }
+                ?: if (isAudio) "application/octet-stream" else if (isVideo) "video/mp4" else "image/jpeg"
+            val folder = when {
+                isAudio -> "Music/Lyd Backup"
+                isVideo -> "Movies/Lyd Backup"
+                else -> "Pictures/Lyd Backup"
+            }
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val destination = context.contentResolver.insert(collection, values)
+                ?: throw IOException("Android could not create a destination for $displayName.")
+            try {
+                val copied = zip.getInputStream(source).use { input ->
+                    context.contentResolver.openOutputStream(destination, "w")?.use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            if (total > MAX_MEDIA_ITEM_BYTES) throw IOException("A media item exceeds the 1 GB restore limit.")
+                            output.write(buffer, 0, count)
+                        }
+                        total
+                    } ?: throw IOException("Could not write restored media: $displayName")
+                }
+                if (copied == 0L) throw IOException("The media item is empty: $displayName")
+                val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                context.contentResolver.update(destination, ready, null, null)
+                restored++
+            } catch (error: Exception) {
+                context.contentResolver.delete(destination, null, null)
+                throw error
+            }
         }
         return restored
     }
