@@ -782,6 +782,40 @@ private fun BackupHome() {
                         }
                     ) { Text(if (contactsRestored) "Contacts restored" else "Restore contacts") }
                     TextButton(
+                        enabled = inspected.callLogs.length() > 0 && !working,
+                        onClick = {
+                            val rows = buildString {
+                                appendLine("Phone number,Date,Timestamp,Duration seconds,Call type,Cached contact name")
+                                for (index in 0 until inspected.callLogs.length()) {
+                                    val entry = inspected.callLogs.optJSONObject(index) ?: continue
+                                    val timestamp = entry.optLong("date_epoch_ms")
+                                    val callType = when (entry.optInt("type")) {
+                                        android.provider.CallLog.Calls.INCOMING_TYPE -> "Incoming"
+                                        android.provider.CallLog.Calls.OUTGOING_TYPE -> "Outgoing"
+                                        android.provider.CallLog.Calls.MISSED_TYPE -> "Missed"
+                                        android.provider.CallLog.Calls.VOICEMAIL_TYPE -> "Voicemail"
+                                        android.provider.CallLog.Calls.REJECTED_TYPE -> "Rejected"
+                                        android.provider.CallLog.Calls.BLOCKED_TYPE -> "Blocked"
+                                        else -> "Other"
+                                    }
+                                    val fields = listOf(
+                                        entry.optString("number"),
+                                        if (timestamp > 0L) SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(timestamp)) else "",
+                                        timestamp.toString(),
+                                        entry.optLong("duration_seconds").toString(),
+                                        callType,
+                                        entry.optString("cached_name").takeUnless { it == "null" }.orEmpty()
+                                    )
+                                    appendLine(fields.joinToString(",") { value ->
+                                        "\"" + value.replace("\"", "\"\"") + "\""
+                                    })
+                                }
+                            }
+                            pendingAppInventoryCsv = rows
+                            appInventoryLauncher.launch("Lyd-call-history.csv")
+                        }
+                    ) { Text("Export call history (CSV)") }
+                    TextButton(
                         enabled = inspected.callLogs.length() > 0 && !callLogsRestored && !working,
                         onClick = {
                             if (ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CALL_LOG) == PackageManager.PERMISSION_GRANTED) {
