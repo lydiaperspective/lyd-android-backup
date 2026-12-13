@@ -329,16 +329,19 @@ object BackupExporter {
                             val archivePath = "mms/parts/${messageId}_${partId}.bin"
                             resolver.openInputStream(partUri)?.use { input ->
                                 zip.putNextEntry(ZipEntry(archivePath))
-                                val buffer = ByteArray(64 * 1024)
-                                var total = 0L
-                                while (true) {
-                                    val count = input.read(buffer)
-                                    if (count < 0) break
-                                    total += count
-                                    if (total > 1_073_741_824L) throw IllegalStateException("An MMS attachment exceeds the 1 GB backup limit.")
-                                    zip.write(buffer, 0, count)
+                                try {
+                                    val buffer = ByteArray(64 * 1024)
+                                    var total = 0L
+                                    while (true) {
+                                        val count = input.read(buffer)
+                                        if (count < 0) break
+                                        total += count
+                                        if (total > 1_073_741_824L) throw IllegalStateException("An MMS attachment exceeds the 1 GB backup limit.")
+                                        zip.write(buffer, 0, count)
+                                    }
+                                } finally {
+                                    zip.closeEntry()
                                 }
-                                zip.closeEntry()
                             } ?: throw IllegalStateException("Could not read MMS part $partId.")
                             part.put("archive_path", archivePath)
                         }
