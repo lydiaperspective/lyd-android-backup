@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.CallLog
 import android.provider.ContactsContract
 import android.provider.Telephony
+import android.provider.MediaStore
 import android.content.pm.PackageManager
 import org.json.JSONArray
 import org.json.JSONObject
@@ -77,6 +78,64 @@ object BackupExporter {
                 runCategory("call_logs", "call-logs.json") { exportCallLogs(context) }
                 runCategory("sms", "sms.json") { exportSms(context) }
                 runCategory("apps", "installed-apps.json") { exportApps(context) }
+
+                fun exportMediaCategory(id: String, collections: List<Pair<android.net.Uri, String>>) {
+                    if (id !in selected) return
+                    try {
+                        val index = JSONArray()
+                        val columns = arrayOf(
+                            MediaStore.MediaColumns._ID,
+                            MediaStore.MediaColumns.DISPLAY_NAME,
+                            MediaStore.MediaColumns.MIME_TYPE,
+                            MediaStore.MediaColumns.SIZE,
+                            MediaStore.MediaColumns.DATE_ADDED,
+                            MediaStore.MediaColumns.RELATIVE_PATH
+                        )
+                        for ((collection, folder) in collections) {
+                            resolver.query(collection, columns, null, null, "${MediaStore.MediaColumns.DATE_ADDED} ASC")?.use { cursor ->
+                                val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                                val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+                                val mimeColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)
+                                val sizeColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
+                                val dateColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED)
+                                val pathColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.RELATIVE_PATH)
+                                while (cursor.moveToNext()) {
+                                    val mediaId = cursor.getLong(idColumn)
+                                    val displayName = cursor.getString(nameColumn) ?: "media"
+                                    val safeName = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                                    val contentUri = collection.buildUpon().appendPath(mediaId.toString()).build()
+                                    val entryName = "$folder/${mediaId}_$safeName"
+                                    resolver.openInputStream(contentUri)?.use { input ->
+                                        zip.putNextEntry(ZipEntry(entryName))
+                                        input.copyTo(zip)
+                                        zip.closeEntry()
+                                    } ?: throw IllegalStateException("Could not read media item $displayName")
+                                    index.put(JSONObject()
+                                        .put("archive_path", entryName)
+                                        .put("display_name", displayName)
+                                        .put("mime_type", cursor.getString(mimeColumn))
+                                        .put("size_bytes", cursor.getLong(sizeColumn))
+                                        .put("date_added_epoch_seconds", cursor.getLong(dateColumn))
+                                        .put("relative_path", cursor.getString(pathColumn)))
+                                }
+                            }
+                        }
+                        addJson("$id-index.json", index)
+                        report.put(id, JSONObject().put("status", "success").put("records", index.length()))
+                    } catch (e: SecurityException) {
+                        report.put(id, JSONObject().put("status", "permission_denied").put("detail", e.message ?: "Media permission denied"))
+                    } catch (e: Exception) {
+                        report.put(id, JSONObject().put("status", "error").put("detail", e.message ?: e.javaClass.simpleName))
+                    }
+                }
+
+                exportMediaCategory("photos", listOf(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI to "media/photos",
+                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI to "media/videos"
+                ))
+                exportMediaCategory("audio", listOf(
+                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI to "media/audio"
+                ))
 
                 if ("rcs" in selected) {
                     report.put("rcs", JSONObject().put("status", "unsupported")
