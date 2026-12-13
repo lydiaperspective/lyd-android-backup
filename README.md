@@ -1,28 +1,32 @@
 # Lyd Android Backup
 
-A native Kotlin/Jetpack Compose Android backup utility.
+A native Kotlin/Jetpack Compose Android backup utility for user-accessible device data.
 
-## Goals
+## Current MVP
 
-- Configurable backup categories with individual switches.
-- User-controlled backup destination through Android's Storage Access Framework.
-- Portable, versioned backup archives.
-- Contact, call-log, SMS and installed-app inventory export where Android grants access.
-- Selective restore with explicit confirmation and platform permission/role handling.
-- Encryption and archive integrity verification.
-
-## Android platform limitations
-
-This application cannot promise a complete clone of a phone. Android isolates app-private data; a normal third-party app cannot read or restore another app's private databases or internal files. Installed-app inventory and accessible APK artifacts are not equivalent to app-data backups.
-
-RCS messages are not available through a general public Android API. Google Messages owns its RCS implementation and storage. SMS restore requires the app to hold the default SMS role; other restricted permissions and distribution policies may also apply.
-
-Contacts and call-log access require runtime permissions. Access to SMS and call logs can be subject to Android restricted-permission and distribution rules. The app must report unavailable categories rather than silently skipping them.
+- Material 3 dark interface with independent category switches.
+- User-selected destination via Android's Storage Access Framework.
+- ZIP archive with a versioned `manifest.json`.
+- Contacts export to JSON (names, phone numbers and email addresses).
+- Call-log export to JSON.
+- SMS export to JSON, subject to Android permission availability.
+- Launcher-visible installed-app inventory (package, version and label).
+- Per-category error reporting inside the archive manifest.
 
 ## Build
 
-Open this project in Android Studio with Android SDK 37 installed, allow Gradle sync, then run the `app` configuration on a device.
+Open the project root in Android Studio with Android SDK 37 installed, allow Gradle sync, then run the `app` configuration on a device. This repository does not yet include a Gradle wrapper or a verified CI build.
 
-## Current implementation status
+## Important platform limitations
 
-This repository was empty when initialized. The first project scaffold is being developed incrementally; backup and restore support must be tested on the target Pixel/Android build before being treated as production-ready.
+This is not a complete device image and cannot clone every part of Android:
+
+- A normal third-party app cannot read or restore other apps' private databases or internal app data.
+- RCS messages are not exposed through a general public Android backup API. Google Messages controls its RCS implementation and storage.
+- SMS restore requires the app to hold the default SMS role. This MVP only exports SMS; it does not restore messages.
+- Contacts and call-log restore are not implemented yet.
+- Installed-app export currently records launcher-visible app metadata only. It does not yet package APKs or app data.
+- Photos, videos, documents, audio, settings, encryption, scheduled backups, incremental backups and restore are planned, not implemented.
+- Android restricts SMS and call-log permissions and their distribution. Permission prompts may be unavailable or denied depending on device, installer and distribution channel.
+
+The app must report inaccessible categories rather than imply that a backup is complete. Always verify an archive before relying on it as the only copy of important data.
