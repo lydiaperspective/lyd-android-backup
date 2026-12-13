@@ -294,6 +294,14 @@ object BackupCallLogRestorer {
             val duration = entry.optLong("duration_seconds", 0L).coerceAtLeast(0L)
             val type = entry.optInt("type", CallLog.Calls.MISSED_TYPE)
             if (date <= 0L || type !in CallLog.Calls.INCOMING_TYPE..CallLog.Calls.VOICEMAIL_TYPE) continue
+            val duplicate = resolver.query(
+                CallLog.Calls.CONTENT_URI,
+                arrayOf(CallLog.Calls._ID),
+                "${CallLog.Calls.NUMBER}=? AND ${CallLog.Calls.DATE}=? AND ${CallLog.Calls.DURATION}=? AND ${CallLog.Calls.TYPE}=?",
+                arrayOf(number, date.toString(), duration.toString(), type.toString()),
+                null
+            )?.use { it.moveToFirst() } ?: false
+            if (duplicate) continue
             val values = ContentValues().apply {
                 put(CallLog.Calls.NUMBER, number)
                 put(CallLog.Calls.DATE, date)
