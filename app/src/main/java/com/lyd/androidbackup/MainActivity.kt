@@ -86,7 +86,7 @@ private fun BackupHome() {
     var showSmsReturnDialog by remember { mutableStateOf(false) }
     var showSmsRoleWarning by remember { mutableStateOf(false) }
     var smsReturnLabel by remember { mutableStateOf<String?>(null) }
-    var smsRoleWasTemporary by remember { mutableStateOf(false) }
+    var smsRoleWasTemporary by remember { mutableStateOf(SmsRoleCoordinator.isTemporaryHandoff(context)) }
 
     val documentLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -246,7 +246,7 @@ private fun BackupHome() {
     }
 
     fun finishSmsMaintenance() {
-        if (smsRoleWasTemporary && SmsRoleCoordinator.previousDefaultPackage(context) != null) {
+        if (smsRoleWasTemporary && SmsRoleCoordinator.isDefaultSmsApp(context)) {
             smsReturnLabel = SmsRoleCoordinator.previousDefaultLabel(context)
             showSmsReturnDialog = true
         }
@@ -357,7 +357,7 @@ private fun BackupHome() {
             pendingSmsAction = "none"
             status = "Android did not make Lyd the default SMS app. SMS backup or restore was not started."
         } else {
-            smsRoleWasTemporary = SmsRoleCoordinator.previousDefaultPackage(context) != null
+            smsRoleWasTemporary = SmsRoleCoordinator.isTemporaryHandoff(context)
             status = "Lyd is temporarily the default SMS app. Continuing the backup setup."
         }
     }
@@ -399,7 +399,7 @@ private fun BackupHome() {
             showSmsReturnDialog = false
             status = "Default SMS app changed back from Lyd."
         } else {
-            status = "Lyd is still the default SMS app. Choose your previous messaging app in Android Default apps settings."
+            status = if (smsReturnLabel != null) "Lyd is still the default SMS app. Choose $smsReturnLabel in Android Default apps settings." else "Lyd is still the default SMS app. Choose your preferred messaging app in Android Default apps settings."
         }
     }
     LaunchedEffect(Unit) {
@@ -675,7 +675,11 @@ private fun BackupHome() {
             onDismissRequest = { showSmsReturnDialog = false },
             title = { Text("Return to your messaging app") },
             text = {
-                Text("Lyd has finished its SMS maintenance task. Android does not let an ordinary app switch the default SMS app silently. Open Default apps and select ${smsReturnLabel ?: "your previous messaging app"} to return to your usual setup.")
+                Text(if (smsReturnLabel != null) {
+                    "Lyd has finished its SMS maintenance task. Android does not let an ordinary app switch the default SMS app silently. Open Default apps and select $smsReturnLabel to return to your usual setup."
+                } else {
+                    "Lyd has finished its SMS maintenance task. No previous default messaging app was detected. Open Default apps and choose the messaging app you want to use."
+                })
             },
             confirmButton = {
                 TextButton(onClick = {
