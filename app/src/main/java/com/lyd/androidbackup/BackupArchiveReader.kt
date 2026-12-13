@@ -28,6 +28,7 @@ data class ArchiveInspection(
     val contacts: JSONArray,
     val callLogs: JSONArray,
     val calendarEvents: JSONArray,
+    val apps: JSONArray,
     val sms: JSONArray,
     val mms: JSONArray,
     val pendingMms: JSONArray,
@@ -85,6 +86,7 @@ object BackupArchiveReader {
                 val contacts = readArray(zip, "contacts.json")
                 val callLogs = readArray(zip, "call-logs.json")
                 val calendarEvents = readArray(zip, "calendar-events.json")
+                val apps = readArray(zip, "installed-apps.json")
                 val sms = readArray(zip, "sms.json")
                 val mms = readArray(zip, "mms.json")
                 val pendingMms = readArray(zip, "pending-mms.json")
@@ -94,7 +96,7 @@ object BackupArchiveReader {
                     "photos" to readArray(zip, "photos-index.json").length(),
                     "audio" to readArray(zip, "audio-index.json").length()
                 )
-                return ArchiveInspection(decrypted, manifest, contacts, callLogs, calendarEvents, sms, mms, pendingMms, documents, settings, media)
+                return ArchiveInspection(decrypted, manifest, contacts, callLogs, calendarEvents, apps, sms, mms, pendingMms, documents, settings, media)
             }
         } catch (error: Exception) {
             decrypted.delete()
