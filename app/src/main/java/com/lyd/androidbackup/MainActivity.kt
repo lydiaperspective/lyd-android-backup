@@ -27,6 +27,12 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private enum class BackupDestination(val title: String, val detail: String) {
+    INTERNAL("Internal storage", "Save in a folder on this phone"),
+    USB("USB-C storage", "Choose an attached USB drive"),
+    NETWORK("Network storage (SMB/NAS)", "Choose an SMB share exposed by an Android document provider")
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,6 +56,8 @@ private fun BackupHome() {
         }
     }
     var showLimits by remember { mutableStateOf(false) }
+    var showDestinationPicker by remember { mutableStateOf(false) }
+    var selectedDestination by remember { mutableStateOf(BackupDestination.INTERNAL) }
     var status by remember { mutableStateOf("Choose categories, then create a backup archive.") }
     var working by remember { mutableStateOf(false) }
     var pendingCategories by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -59,14 +67,14 @@ private fun BackupHome() {
     ) { uri ->
         if (uri != null) {
             working = true
-            status = "Creating backup…"
+            status = "Creating backup in ${selectedDestination.title}…"
             scope.launch {
                 val outcome = withContext(Dispatchers.IO) {
                     runCatching { BackupExporter.export(context, uri, pendingCategories) }
                 }
                 working = false
                 status = outcome.fold(
-                    onSuccess = { "Backup archive created. Check the category results in manifest.json." },
+                    onSuccess = { "Backup archive created in ${selectedDestination.title}. See manifest.json for category results." },
                     onFailure = { "Backup failed: ${it.message ?: "Unknown error"}" }
                 )
             }
@@ -78,11 +86,10 @@ private fun BackupHome() {
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
-        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-        documentLauncher.launch("lyd-backup-$stamp.lydbackup")
+        launchDestinationPicker()
     }
 
-    fun beginBackup() {
+    fun requestDestination() {
         if (working) return
         pendingCategories = enabled.filterValues { it }.keys
         val required = buildList {
@@ -94,11 +101,15 @@ private fun BackupHome() {
             ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
         }.toTypedArray()
         if (missing.isEmpty()) {
-            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-            documentLauncher.launch("lyd-backup-$stamp.lydbackup")
+            showDestinationPicker = true
         } else {
             permissionLauncher.launch(missing)
         }
+    }
+
+    fun launchDestinationPicker() {
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        documentLauncher.launch("lyd-backup-$stamp.lydbackup")
     }
 
     Scaffold(
@@ -124,11 +135,12 @@ private fun BackupHome() {
                     Text("${enabled.values.count { it }} categories selected",
                         style = MaterialTheme.typography.labelLarge)
                     Spacer(Modifier.height(8.dp))
+                    Text("Destination: ${selectedDestination.title}", style = MaterialTheme.typography.bodySmall)
                     Text(status, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(10.dp))
                     Button(
-                        onClick = { beginBackup() },
+                        onClick = { requestDestination() },
                         modifier = Modifier.fillMaxWidth(),
                         enabled = enabled.values.any { it } && !working
                     ) {
@@ -149,7 +161,7 @@ private fun BackupHome() {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Choose what to back up", style = MaterialTheme.typography.titleMedium)
-                        Text("Select each category independently. The archive is saved to a location you choose. Categories that Android blocks or that are not implemented are clearly identified.",
+                        Text("Select each category independently. Choose a destination when you create the archive.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -158,7 +170,7 @@ private fun BackupHome() {
             if (showLimits) {
                 item {
                     Text("Android restrictions", style = MaterialTheme.typography.titleMedium)
-                    Text("RCS messages and other apps' private data are not available through general public APIs. SMS restoration requires the default SMS role. This first backup implementation exports data; restore support is a separate development stage.",
+                    Text("RCS messages and other apps' private data are not available through general public APIs. SMS restoration requires the default SMS role. This version exports data; restore support is a separate development stage.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -186,6 +198,38 @@ private fun BackupHome() {
                 }
             }
         }
+    }
+
+    if (showDestinationPicker) {
+        AlertDialog(
+            onDismissRequest = { showDestinationPicker = false },
+            title = { Text("Choose backup destination") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BackupDestination.entries.forEach { destination ->
+                        OutlinedButton(
+                            onClick = {
+                                selectedDestination = destination
+                                showDestinationPicker = false
+                                launchDestinationPicker()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(destination.title)
+                                Text(destination.detail, style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    Text("For network backups, your file picker must provide access to the SMB/NAS location. If it does not appear, install or enable a compatible SMB document provider.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { showDestinationPicker = false }) { Text("Cancel") } }
+        )
     }
 }
 
