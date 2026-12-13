@@ -106,6 +106,21 @@ private fun BackupHome() {
             if ("contacts" in pendingCategories) add(Manifest.permission.READ_CONTACTS)
             if ("call_logs" in pendingCategories) add(Manifest.permission.READ_CALL_LOG)
             if ("sms" in pendingCategories) add(Manifest.permission.READ_SMS)
+            if ("photos" in pendingCategories) {
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    add(Manifest.permission.READ_MEDIA_IMAGES)
+                    add(Manifest.permission.READ_MEDIA_VIDEO)
+                    if (android.os.Build.VERSION.SDK_INT >= 34) {
+                        add(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+                    }
+                } else {
+                    add(Manifest.permission.READ_EXTERNAL_STORAGE)
+                }
+            }
+            if ("audio" in pendingCategories) {
+                if (android.os.Build.VERSION.SDK_INT >= 33) add(Manifest.permission.READ_MEDIA_AUDIO)
+                else add(Manifest.permission.READ_EXTERNAL_STORAGE)
+            }
         }
         val missing = required.filter {
             ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
