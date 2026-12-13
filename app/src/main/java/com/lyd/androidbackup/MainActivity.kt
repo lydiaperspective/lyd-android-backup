@@ -11,6 +11,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -432,13 +434,18 @@ private fun BackupHome() {
         val categories = inspected.manifest.optJSONObject("categories")
         AlertDialog(
             onDismissRequest = {
-                showRestorePreview = false
-                inspected.deleteTemporaryFile()
-                archiveInspection = null
+                if (!working) {
+                    showRestorePreview = false
+                    inspected.deleteTemporaryFile()
+                    archiveInspection = null
+                }
             },
             title = { Text("Backup verified") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text("The password and archive authentication tag are valid. The manifest and available data indexes were read successfully.")
                     Text("Created: ${inspected.manifest.optLong("created_at_epoch_ms")}")
                     Text("Contacts: ${inspected.contacts.length()}")
@@ -499,7 +506,7 @@ private fun BackupHome() {
                 }
             },
             dismissButton = {
-                TextButton(onClick = {
+                TextButton(enabled = !working, onClick = {
                     showRestorePreview = false
                     inspected.deleteTemporaryFile()
                     archiveInspection = null
