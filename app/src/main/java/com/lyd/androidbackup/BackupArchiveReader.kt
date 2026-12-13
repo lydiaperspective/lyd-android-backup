@@ -34,6 +34,8 @@ data class ArchiveInspection(
     val pendingMms: JSONArray,
     val documents: JSONArray,
     val settings: JSONArray,
+    val mediaPhotos: JSONArray,
+    val mediaAudio: JSONArray,
     val mediaCounts: Map<String, Int>
 ) {
     fun deleteTemporaryFile() {
@@ -92,11 +94,10 @@ object BackupArchiveReader {
                 val pendingMms = readArray(zip, "pending-mms.json")
                 val documents = readArray(zip, "documents-index.json")
                 val settings = readArray(zip, "device-settings.json")
-                val media = mapOf(
-                    "photos" to readArray(zip, "photos-index.json").length(),
-                    "audio" to readArray(zip, "audio-index.json").length()
-                )
-                return ArchiveInspection(decrypted, manifest, contacts, callLogs, calendarEvents, apps, sms, mms, pendingMms, documents, settings, media)
+                val mediaPhotos = readArray(zip, "photos-index.json")
+                val mediaAudio = readArray(zip, "audio-index.json")
+                val media = mapOf("photos" to mediaPhotos.length(), "audio" to mediaAudio.length())
+                return ArchiveInspection(decrypted, manifest, contacts, callLogs, calendarEvents, apps, sms, mms, pendingMms, documents, settings, mediaPhotos, mediaAudio, media)
             }
         } catch (error: Exception) {
             decrypted.delete()
