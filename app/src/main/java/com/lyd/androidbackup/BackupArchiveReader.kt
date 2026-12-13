@@ -79,6 +79,7 @@ object BackupArchiveReader {
             } ?: throw IOException("Could not open the selected backup file.")
 
             ZipFile(decrypted).use { zip ->
+                validateArchiveEntries(zip)
                 val manifestEntry = zip.getEntry("manifest.json")
                     ?: throw IOException("The archive is missing manifest.json.")
                 val manifest = JSONObject(readUtf8Bounded(zip, manifestEntry, "manifest.json"))
@@ -113,6 +114,39 @@ object BackupArchiveReader {
             throw error
         } finally {
             password.fill('\u0000')
+        }
+    }
+
+    /**
+     * Reject ambiguous or unsafe ZIP layouts before any restore screen can use
+     * the archive. Authentication does not replace structural validation.
+     */
+    private fun validateArchiveEntries(zip: ZipFile) {
+        val seen = HashSet<String>()
+        val entries = zip.entries()
+        var count = 0
+        var declaredTotal = 0L
+        val maxEntries = 200_000
+        val maxDeclaredTotal = 10L * 1024 * 1024 * 1024
+
+        while (entries.hasMoreElements()) {
+            val entry = entries.nextElement()
+            count++
+            if (count > maxEntries) throw IOException("The backup contains too many archive entries.")
+            val name = entry.name
+            if (name.isBlank() || name.startsWith("/") || name.startsWith("\\") ||
+                name.contains("\\") || name.contains(":") ||
+                name.split('/').any { it == ".." || it == "." }) {
+                throw IOException("The backup contains an unsafe archive path.")
+            }
+            if (!seen.add(name)) throw IOException("The backup contains duplicate archive paths.")
+            if (entry.size >= 0) {
+                if (entry.size > MAX_ARCHIVE_BYTES) throw IOException("An archive entry exceeds the 1 GB safety limit.")
+                declaredTotal += entry.size
+                if (declaredTotal > maxDeclaredTotal) {
+                    throw IOException("The backup's declared uncompressed size exceeds the 10 GB safety limit.")
+                }
+            }
         }
     }
 
