@@ -89,6 +89,11 @@ private fun BackupHome() {
     var settingsRestored by remember { mutableStateOf(false) }
     var smsRestored by remember { mutableStateOf(false) }
     var documentsRestored by remember { mutableStateOf(false) }
+    var restoreReportRows by remember { mutableStateOf(listOf<List<String>>()) }
+    fun recordRestoreReport(category: String, result: String, detail: String) {
+        val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+        restoreReportRows = restoreReportRows + listOf(listOf(timestamp, category, result, detail))
+    }
     var documentsTreeUri by remember { mutableStateOf<Uri?>(null) }
     var pendingSmsRoleRequest by remember { mutableStateOf(false) }
     var pendingSmsAction by remember { mutableStateOf("none") }
@@ -195,6 +200,7 @@ private fun BackupHome() {
                     settingsRestored = false
                     smsRestored = false
                     documentsRestored = false
+                    restoreReportRows = emptyList()
                     showRestorePreview = true
                     status = "Backup authenticated and verified."
                 },
