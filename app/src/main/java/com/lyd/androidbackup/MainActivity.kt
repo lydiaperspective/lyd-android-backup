@@ -587,7 +587,7 @@ private fun BackupHome() {
                     Text("Supported settings: ${inspected.settings.length()}")
                     Text("System settings restore can change display, rotation, timeout and sound preferences.")
                     Text("Media restore creates new files in Pictures/Lyd Backup, Movies/Lyd Backup and Music/Lyd Backup. Existing files are not overwritten.")
-                    Text("Restore actions add records; they do not remove or merge existing data. Restoring the same archive again can create duplicates.")
+                    Text("Restore actions do not delete existing data. Matching SMS/MMS records are skipped on repeat restores; contacts and call-log entries may still be duplicated.")
                     if (categories != null) {
                         Text("Category results: " + categories.keys().asSequence().joinToString { key ->
                             "$key: ${categories.optJSONObject(key)?.optString("status") ?: "unknown"}"
