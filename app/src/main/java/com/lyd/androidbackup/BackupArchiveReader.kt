@@ -1,9 +1,11 @@
 package com.lyd.androidbackup
 
 import android.content.ContentProviderOperation
+import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.provider.ContactsContract
+import android.provider.CallLog
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -190,6 +192,36 @@ object BackupContactRestorer {
                     .build()
             }
             resolver.applyBatch(ContactsContract.AUTHORITY, operations)
+            restored++
+        }
+        return restored
+    }
+}
+
+
+object BackupCallLogRestorer {
+    fun restore(context: Context, entries: JSONArray): Int {
+        val resolver = context.contentResolver
+        var restored = 0
+        for (index in 0 until entries.length()) {
+            val entry = entries.optJSONObject(index) ?: continue
+            val number = entry.optString("number").takeIf { it.isNotBlank() && it != "null" } ?: continue
+            val date = entry.optLong("date_epoch_ms", 0L)
+            val duration = entry.optLong("duration_seconds", 0L).coerceAtLeast(0L)
+            val type = entry.optInt("type", CallLog.Calls.MISSED_TYPE)
+            if (date <= 0L || type !in CallLog.Calls.INCOMING_TYPE..CallLog.Calls.VOICEMAIL_TYPE) continue
+            val values = ContentValues().apply {
+                put(CallLog.Calls.NUMBER, number)
+                put(CallLog.Calls.DATE, date)
+                put(CallLog.Calls.DURATION, duration)
+                put(CallLog.Calls.TYPE, type)
+                entry.optString("cached_name").takeIf { it.isNotBlank() && it != "null" }?.let {
+                    put(CallLog.Calls.CACHED_NAME, it)
+                }
+            }
+            if (resolver.insert(CallLog.Calls.CONTENT_URI, values) == null) {
+                throw IllegalStateException("Android did not accept a call-log entry.")
+            }
             restored++
         }
         return restored
