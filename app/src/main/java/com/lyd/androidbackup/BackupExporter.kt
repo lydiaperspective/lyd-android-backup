@@ -76,7 +76,7 @@ object BackupExporter {
                     }
                 }
 
-                runCategory("contacts", "contacts.json") { exportContacts(context) }
+                runCategory("contacts", "contacts.json") { exportContacts(context, zip) }
                 runCategory("call_logs", "call-logs.json") { exportCallLogs(context) }
                 runCategory("sms", "sms.json") { exportSms(context) }
                 if ("sms" in selected) {
@@ -203,7 +203,7 @@ object BackupExporter {
         }
     }
 
-    private fun exportContacts(context: Context): JSONArray {
+    private fun exportContacts(context: Context, zip: ZipOutputStream): JSONArray {
         val result = JSONArray()
         val resolver = context.contentResolver
         val projection = arrayOf(
@@ -268,8 +268,7 @@ object BackupExporter {
                 )?.use { rows ->
                     while (rows.moveToNext()) {
                         val mime = rows.getString(0) ?: continue
-                        if (mime == ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE ||
-                            mime == ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE ||
+                        if (mime == ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE ||
                             mime == ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE ||
                             mime == ContactsContract.CommonDataKinds.Photo.CONTENT_ITEM_TYPE) continue
                         val values = JSONObject()
@@ -277,6 +276,23 @@ object BackupExporter {
                             if (!rows.isNull(column)) values.put("data${column}", rows.getString(column))
                         }
                         dataRows.put(JSONObject().put("mime_type", mime).put("values", values))
+                    }
+                }
+                resolver.query(
+                    ContactsContract.Data.CONTENT_URI,
+                    arrayOf(ContactsContract.CommonDataKinds.Photo.PHOTO),
+                    "${ContactsContract.Data.CONTACT_ID}=? AND ${ContactsContract.Data.MIMETYPE}=?",
+                    arrayOf(id, ContactsContract.CommonDataKinds.Photo.CONTENT_ITEM_TYPE),
+                    null
+                )?.use { photos ->
+                    if (photos.moveToFirst() && !photos.isNull(0)) {
+                        val photoBytes = photos.getBlob(0)
+                        if (photoBytes != null && photoBytes.isNotEmpty() && photoBytes.size <= 20 * 1024 * 1024) {
+                            val archivePath = "contacts/photos/$id.bin"
+                            zip.putNextEntry(ZipEntry(archivePath))
+                            try { zip.write(photoBytes) } finally { zip.closeEntry() }
+                            contact.put("photo_archive_path", archivePath)
+                        }
                     }
                 }
                 contact.put("data_rows", dataRows)
