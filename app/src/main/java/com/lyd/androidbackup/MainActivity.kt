@@ -451,6 +451,9 @@ private fun BackupHome() {
                 if (android.os.Build.VERSION.SDK_INT >= 33) add(Manifest.permission.READ_MEDIA_AUDIO)
                 else add(Manifest.permission.READ_EXTERNAL_STORAGE)
             }
+            if ("bluetooth" in pendingCategories && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                add(Manifest.permission.BLUETOOTH_CONNECT)
+            }
         }
         val missing = required.filter {
             ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
@@ -825,6 +828,30 @@ private fun BackupHome() {
                         }
                     ) { Text("Export audio index (CSV)") }
                     Text("Documents and downloads: ${inspected.documents.length()}")
+
+                    Text("Paired Bluetooth devices: ${inspected.bluetoothDevices.length()}")
+                    TextButton(
+                        enabled = inspected.bluetoothDevices.length() > 0 && !working,
+                        onClick = {
+                            val rows = buildString {
+                                appendLine("Device name,Device address,Device type,Bond state")
+                                for (index in 0 until inspected.bluetoothDevices.length()) {
+                                    val device = inspected.bluetoothDevices.optJSONObject(index) ?: continue
+                                    val fields = listOf(
+                                        device.optString("name").takeUnless { it == "null" }.orEmpty(),
+                                        device.optString("address").takeUnless { it == "null" }.orEmpty(),
+                                        device.optString("device_type"),
+                                        device.optInt("bond_state").toString()
+                                    )
+                                    appendLine(fields.joinToString(",") { value -> "\"" + value.replace("\"", "\"\"") + "\"" })
+                                }
+                            }
+                            pendingCsvData = rows
+                            appInventoryLauncher.launch("Lyd-bluetooth-pairing-reference.csv")
+                        }
+                    ) { Text("Export Bluetooth pairing reference (CSV)") }
+                    Text("Bluetooth devices cannot be silently paired by third-party apps. Use this list to identify devices and pair them again through Android Settings.")
+
                     Text("Supported settings: ${inspected.settings.length()}")
                     Text("System settings restore can change display, rotation, timeout and sound preferences.")
                     Text("Media restore creates new files in Pictures/Lyd Backup, Movies/Lyd Backup and Music/Lyd Backup. Existing files are not overwritten.")
