@@ -497,6 +497,7 @@ object BackupSettingsRestorer {
         Settings.System.SCREEN_OFF_TIMEOUT,
         Settings.System.ACCELEROMETER_ROTATION,
         Settings.System.TIME_12_24,
+        Settings.System.DATE_FORMAT,
         Settings.System.SOUND_EFFECTS_ENABLED,
         Settings.System.HAPTIC_FEEDBACK_ENABLED,
         Settings.System.VIBRATE_WHEN_RINGING
