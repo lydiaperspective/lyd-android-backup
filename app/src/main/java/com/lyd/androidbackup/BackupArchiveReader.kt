@@ -160,12 +160,17 @@ object BackupArchiveReader {
 }
 
 object BackupContactRestorer {
-    fun restore(context: Context, contacts: JSONArray): Int {
+    fun restore(context: Context, contacts: JSONArray, archive: File): Int {
         val resolver = context.contentResolver
         var restored = 0
         for (index in 0 until contacts.length()) {
             val contact = contacts.optJSONObject(index) ?: continue
             val operations = ArrayList<ContentProviderOperation>()
+            val dataRows = contact.optJSONArray("data_rows") ?: JSONArray()
+            val hasStructuredName = (0 until dataRows.length()).any { rowIndex ->
+                dataRows.optJSONObject(rowIndex)?.optString("mime_type") ==
+                    ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE
+            }
             val rawContactIndex = operations.size
             operations += ContentProviderOperation.newInsert(ContactsContract.RawContacts.CONTENT_URI)
                 .withValue(ContactsContract.RawContacts.ACCOUNT_TYPE, null)
@@ -173,7 +178,7 @@ object BackupContactRestorer {
                 .build()
 
             val displayName = contact.optString("display_name").takeIf { it.isNotBlank() && it != "null" }
-            if (displayName != null) {
+            if (displayName != null && !hasStructuredName) {
                 operations += ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
                     .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, rawContactIndex)
                     .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE)
@@ -203,6 +208,7 @@ object BackupContactRestorer {
                     .build()
             }
             val supportedMimeTypes = setOf(
+                ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE,
                 ContactsContract.CommonDataKinds.Organization.CONTENT_ITEM_TYPE,
                 ContactsContract.CommonDataKinds.Nickname.CONTENT_ITEM_TYPE,
                 ContactsContract.CommonDataKinds.StructuredPostal.CONTENT_ITEM_TYPE,
@@ -213,7 +219,6 @@ object BackupContactRestorer {
                 ContactsContract.CommonDataKinds.Im.CONTENT_ITEM_TYPE,
                 ContactsContract.CommonDataKinds.Note.CONTENT_ITEM_TYPE
             )
-            val dataRows = contact.optJSONArray("data_rows") ?: JSONArray()
             val dataColumns = arrayOf(
                 ContactsContract.Data.DATA1, ContactsContract.Data.DATA2,
                 ContactsContract.Data.DATA3, ContactsContract.Data.DATA4,
@@ -240,6 +245,17 @@ object BackupContactRestorer {
                 operations += operation.build()
             }
 
+            val photoPath = contact.optString("photo_archive_path")
+            if (photoPath.startsWith("contacts/photos/") && !photoPath.contains("..") && !photoPath.startsWith("/")) {
+                val photoBytes = readContactPhoto(archive, photoPath)
+                if (photoBytes != null) {
+                    operations += ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                        .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, rawContactIndex)
+                        .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Photo.CONTENT_ITEM_TYPE)
+                        .withValue(ContactsContract.CommonDataKinds.Photo.PHOTO, photoBytes)
+                        .build()
+                }
+            }
             resolver.applyBatch(ContactsContract.AUTHORITY, operations)
             restored++
         }
@@ -247,6 +263,25 @@ object BackupContactRestorer {
     }
 }
 
+    private fun readContactPhoto(archive: File, path: String): ByteArray? {
+        ZipFile(archive).use { zip ->
+            val entry = zip.getEntry(path) ?: return null
+            if (entry.size < 0 || entry.size > 20L * 1024 * 1024) throw IOException("A contact photo exceeds the 20 MB restore limit.")
+            zip.getInputStream(entry).use { input ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(16 * 1024)
+                var total = 0L
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    if (total > 20L * 1024 * 1024) throw IOException("A contact photo exceeds the 20 MB restore limit.")
+                    output.write(buffer, 0, count)
+                }
+                return output.toByteArray()
+            }
+        }
+    }
 
 object BackupCallLogRestorer {
     fun restore(context: Context, entries: JSONArray): Int {
