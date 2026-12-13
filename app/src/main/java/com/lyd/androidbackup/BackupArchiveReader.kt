@@ -425,11 +425,17 @@ object BackupMmsRestorer {
                 val box = message.optInt("message_box", 1)
                 if (box !in 1..4) continue
                 val subject = message.optString("subject").takeIf { it.isNotBlank() && it != "null" }
+                val duplicateSelection = if (subject == null) "date=? AND msg_box=? AND sub IS NULL" else "date=? AND msg_box=? AND sub=?"
+                val duplicateArguments = if (subject == null) {
+                    arrayOf(dateSeconds.toString(), box.toString())
+                } else {
+                    arrayOf(dateSeconds.toString(), box.toString(), subject)
+                }
                 val duplicate = resolver.query(
                     Telephony.Mms.CONTENT_URI,
                     arrayOf("_id"),
-                    "date=? AND msg_box=? AND sub=?",
-                    arrayOf(dateSeconds.toString(), box.toString(), subject ?: ""),
+                    duplicateSelection,
+                    duplicateArguments,
                     null
                 )?.use { it.moveToFirst() } ?: false
                 if (duplicate) continue
