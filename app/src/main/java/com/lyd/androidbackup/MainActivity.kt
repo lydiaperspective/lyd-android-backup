@@ -655,7 +655,7 @@ private fun BackupHome() {
             onDismissRequest = { showSmsRoleWarning = false; pendingSmsAction = "none" },
             title = { Text("Temporarily use Lyd for SMS") },
             text = {
-                Text("Android requires Lyd to become the default SMS app before it can back up or restore text messages. SMS and existing MMS messages will be backed up/restored. Incoming SMS will be saved. Incoming MMS received while Lyd holds the role is retained privately but is not yet imported into the system MMS database. RCS is unavailable. When the operation finishes, Android Default apps settings will let you select your previous messaging app again.")
+                Text("Android requires Lyd to become the default SMS app before it can back up or restore text messages. SMS and existing MMS messages will be backed up/restored. Incoming SMS will be saved. Incoming MMS received while Lyd holds the role is retained privately but is not yet imported into the system MMS database. RCS is unavailable. When the operation finishes, Android Default apps settings will let you select your previous messaging app if one existed, or choose another app.")
             },
             confirmButton = {
                 TextButton(onClick = {
