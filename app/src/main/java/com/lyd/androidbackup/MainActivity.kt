@@ -185,7 +185,7 @@ private fun BackupHome() {
             outcome.fold(
                 onSuccess = {
                     contactsRestored = true
-                    status = "Restored $it contacts. Existing contacts were not removed; duplicates may be created."
+                    status = "Restored $it contacts. Likely matches by name and phone/email were skipped; no existing contacts were deleted."
                 },
                 onFailure = {
                     status = "Contact restore failed: ${it.message ?: "Unknown error"}"
