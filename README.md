@@ -19,7 +19,7 @@ A native Kotlin/Jetpack Compose Android backup utility for user-accessible devic
 - Audio files copied into the encrypted archive through MediaStore, subject to Android media permissions.
 - Documents and downloads copied recursively from a folder explicitly selected through Android's Storage Access Framework. Restore writes into a folder selected by the user, recreates subfolders, and gives conflicting filenames a restored suffix. Limits: 1 GB per file and 10 GB total per archive.
 - Launcher-visible installed-app inventory (package, version and label; no APK extraction).
-- Allowlisted system settings export and restore for font scale, brightness, rotation, screen timeout, time format and selected sound/haptic preferences. Restore requires the user to grant Android's special Modify System Settings access.
+- Allowlisted system settings export and restore for font scale, brightness, rotation, screen timeout, time and date formats, and selected sound/haptic preferences. Restore requires the user to grant Android's special Modify System Settings access.
 - Per-category error reporting inside the archive manifest.
 - Archive verification: decrypts into private cache storage, checks the AES-GCM authentication tag, validates the format/version and reads the manifest and data indexes before enabling restore.
 - Contacts restore with a preview and explicit user confirmation; requires Contacts write permission.
