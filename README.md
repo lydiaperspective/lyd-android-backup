@@ -18,6 +18,8 @@ A native Kotlin/Jetpack Compose Android backup utility for user-accessible devic
 - Audio files copied into the encrypted archive through MediaStore, subject to Android media permissions.
 - Launcher-visible installed-app inventory (package, version and label; no APK extraction).
 - Per-category error reporting inside the archive manifest.
+- Archive verification: decrypts into private cache storage, checks the AES-GCM authentication tag, validates the format/version and reads the manifest and data indexes before enabling restore.
+- Contacts restore with a preview and explicit user confirmation; requires Contacts write permission.
 
 ## Backup destinations
 
@@ -38,7 +40,8 @@ This is not a complete device image and cannot clone every part of Android:
 - A normal third-party app cannot read or restore other apps' private databases or internal app data.
 - RCS messages are not exposed through a general public Android backup API. Google Messages controls its RCS implementation and storage.
 - SMS restore requires the app to hold the default SMS role. This MVP only exports SMS; it does not restore messages.
-- Contacts and call-log restore are not implemented yet.
+- Contacts restore is implemented for names, phone numbers and email addresses. It adds contacts as new local records and may create duplicates; it does not merge or overwrite existing contacts.
+- Call-log, SMS, photos/videos and audio restore are not implemented yet. SMS restore still requires the app to hold Android's default SMS role.
 - Installed-app export currently records launcher-visible app metadata only. It does not yet package APKs or app data.
 - Documents/downloads, device settings, scheduled backups, incremental backups and restore are planned, not implemented.
 - Android restricts SMS and call-log permissions and their distribution. Permission prompts may be unavailable or denied depending on device, installer and distribution channel.
