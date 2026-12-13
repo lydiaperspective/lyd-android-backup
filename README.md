@@ -35,7 +35,7 @@ The destination labels guide the user, while the system picker grants access to 
 
 ## Build
 
-Open the project root in Android Studio with the Android 17 SDK Platform 37 preview package and Android SDK Build-Tools 37 installed, allow Gradle sync, then run the `app` configuration on a device. The app compiles and targets Android 17 (API 37). CI builds the debug APK using Gradle 8.13; device-level restore testing is still required.
+Open the project root in Android Studio with the Android SDK Platform 36 and Android SDK Build-Tools 37 installed, allow Gradle sync, then run the `app` configuration on a device. The app compiles and targets Android 16 (API 36). CI builds the debug APK using Gradle 8.13; device-level restore testing is still required.
 
 ## Important platform limitations
 
