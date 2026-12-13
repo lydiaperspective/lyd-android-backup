@@ -814,6 +814,7 @@ private fun CategoryAvailability.label(): String = when (this) {
     CategoryAvailability.AVAILABLE -> "Available"
     CategoryAvailability.REQUIRES_PERMISSION -> "Requires permission"
     CategoryAvailability.REQUIRES_DEFAULT_SMS_ROLE -> "Temporarily requires default SMS role for backup/restore"
+    CategoryAvailability.REQUIRES_FOLDER_SELECTION -> "Requires folder selection"
     CategoryAvailability.LIMITED -> "Limited by Android"
     CategoryAvailability.UNSUPPORTED -> "Not available through public APIs"
     CategoryAvailability.PLANNED -> "Coming in a later build"
