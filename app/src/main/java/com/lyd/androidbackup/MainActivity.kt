@@ -230,13 +230,6 @@ private fun BackupHome() {
     }
 
 
-    val calendarRestorePermission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) restoreCalendarNow()
-        else status = "Calendar write permission was denied; no events were restored."
-    }
-
     fun restoreCalendarNow() {
         val inspected = archiveInspection ?: return
         working = true
@@ -256,6 +249,13 @@ private fun BackupHome() {
                 }
             )
         }
+    }
+
+    val calendarRestorePermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) restoreCalendarNow()
+        else status = "Calendar write permission was denied; no events were restored."
     }
 
     fun restoreMediaNow() {
