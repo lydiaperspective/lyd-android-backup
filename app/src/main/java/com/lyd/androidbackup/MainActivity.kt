@@ -132,7 +132,7 @@ private fun BackupHome() {
                     status = "Backup authenticated and verified."
                 },
                 onFailure = {
-                    status = "Backup verification failed: \${it.message ?: "Unknown error"}"
+                    status = "Backup verification failed: ${it.message ?: "Unknown error"}"
                 }
             )
         }
@@ -154,7 +154,7 @@ private fun BackupHome() {
                     status = "Restored $it contacts. Existing contacts were not removed; duplicates may be created."
                 },
                 onFailure = {
-                    status = "Contact restore failed: \${it.message ?: "Unknown error"}"
+                    status = "Contact restore failed: ${it.message ?: "Unknown error"}"
                 }
             )
         }
@@ -280,7 +280,7 @@ private fun BackupHome() {
             if (showLimits) {
                 item {
                     Text("Android restrictions", style = MaterialTheme.typography.titleMedium)
-                    Text("RCS messages and other apps' private data are not available through general public APIs. SMS restoration requires the default SMS role. This build creates encrypted exports; restore is not implemented yet.",
+                    Text("RCS messages and other apps' private data are not available through general public APIs. SMS restoration requires the default SMS role. Encrypted backup verification is available; contact restore is supported, while SMS, call-log and media restore are still pending.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -354,16 +354,16 @@ private fun BackupHome() {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("The password and archive authentication tag are valid. The manifest and available data indexes were read successfully.")
-                    Text("Created: \${inspected.manifest.optLong("created_at_epoch_ms")}")
-                    Text("Contacts: \${inspected.contacts.length()}")
-                    Text("Call log entries: \${inspected.callLogs.length()}")
-                    Text("SMS entries: \${inspected.sms.length()}")
-                    Text("Photos/videos: \${inspected.mediaCounts["photos"] ?: 0}")
-                    Text("Audio files: \${inspected.mediaCounts["audio"] ?: 0}")
+                    Text("Created: ${inspected.manifest.optLong("created_at_epoch_ms")}")
+                    Text("Contacts: ${inspected.contacts.length()}")
+                    Text("Call log entries: ${inspected.callLogs.length()}")
+                    Text("SMS entries: ${inspected.sms.length()}")
+                    Text("Photos/videos: ${inspected.mediaCounts["photos"] ?: 0}")
+                    Text("Audio files: ${inspected.mediaCounts["audio"] ?: 0}")
                     Text("Contact restore adds records; it does not delete or merge existing contacts. Restoring again can create duplicates.")
                     if (categories != null) {
                         Text("Category results: " + categories.keys().asSequence().joinToString { key ->
-                            "$key: \${categories.optJSONObject(key)?.optString("status") ?: "unknown"}"
+                            "$key: ${categories.optJSONObject(key)?.optString("status") ?: "unknown"}"
                         }, style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
