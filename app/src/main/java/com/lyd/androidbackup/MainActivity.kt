@@ -900,6 +900,41 @@ private fun BackupHome() {
                         onClick = { restoreMediaNow() }
                     ) { Text(if (mediaRestored) "Media restored" else "Restore photos, videos & audio") }
                     TextButton(
+                        enabled = inspected.sms.length() > 0 && !working,
+                        onClick = {
+                            val rows = buildString {
+                                appendLine("Address,Date local,Timestamp,Date sent timestamp,Message type,Read,Message body")
+                                for (index in 0 until inspected.sms.length()) {
+                                    val message = inspected.sms.optJSONObject(index) ?: continue
+                                    val timestamp = message.optLong("date_epoch_ms")
+                                    val type = when (message.optInt("type")) {
+                                        android.provider.Telephony.Sms.MESSAGE_TYPE_INBOX -> "Received"
+                                        android.provider.Telephony.Sms.MESSAGE_TYPE_SENT -> "Sent"
+                                        android.provider.Telephony.Sms.MESSAGE_TYPE_DRAFT -> "Draft"
+                                        android.provider.Telephony.Sms.MESSAGE_TYPE_OUTBOX -> "Outbox"
+                                        android.provider.Telephony.Sms.MESSAGE_TYPE_FAILED -> "Failed"
+                                        android.provider.Telephony.Sms.MESSAGE_TYPE_QUEUED -> "Queued"
+                                        else -> "Other"
+                                    }
+                                    val fields = listOf(
+                                        message.optString("address").takeUnless { it == "null" }.orEmpty(),
+                                        if (timestamp > 0L) SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(timestamp)) else "",
+                                        timestamp.toString(),
+                                        message.optLong("date_sent_epoch_ms").toString(),
+                                        type,
+                                        message.optBoolean("read").toString(),
+                                        message.optString("body").takeUnless { it == "null" }.orEmpty()
+                                    )
+                                    appendLine(fields.joinToString(",") { value ->
+                                        "\"" + value.replace("\"", "\"\"") + "\""
+                                    })
+                                }
+                            }
+                            pendingCsvData = rows
+                            appInventoryLauncher.launch("Lyd-SMS-messages.csv")
+                        }
+                    ) { Text("Export SMS messages (CSV)") }
+                    TextButton(
                         enabled = (inspected.sms.length() + inspected.mms.length() + inspected.pendingMms.length()) > 0 && !smsRestored && !working,
                         onClick = { requestSmsRestore() }
                     ) { Text(if (smsRestored) "Messaging restored" else "Restore SMS, MMS & retained payloads") }
