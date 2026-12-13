@@ -358,6 +358,7 @@ private fun BackupHome() {
     fun requestDestinationPermissions() {
         if (working) return
         pendingCategories = enabled.filterValues { it }.keys
+        if ("documents" in pendingCategories) documentsTreeUri = null
         val required = buildList {
             if ("contacts" in pendingCategories) add(Manifest.permission.READ_CONTACTS)
             if ("call_logs" in pendingCategories) add(Manifest.permission.READ_CALL_LOG)
@@ -537,7 +538,7 @@ private fun BackupHome() {
             if (showLimits) {
                 item {
                     Text("Android restrictions", style = MaterialTheme.typography.titleMedium)
-                    Text("RCS messages and other apps' private data are not available through general public APIs. SMS text backup/restore temporarily requires the default SMS role; Android asks for approval and requires you to select your previous app again afterward. MMS and RCS are not included. Encrypted backup verification, contacts, call logs, media and selected system settings restore are supported. SMS restore needs the default SMS role.",
+                    Text("RCS messages and other apps' private data are not available through general public APIs. SMS text backup/restore temporarily requires the default SMS role; Android asks for approval and requires you to select your previous app again afterward. Incoming raw MMS payloads are preserved privately but are not decoded into the messaging inbox. RCS is unavailable through public APIs. Documents are selected through Android's folder picker. Encrypted backup verification, contacts, call logs, media, documents and selected system settings restore are supported.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
