@@ -458,7 +458,8 @@ private fun BackupHome() {
                     Text("Destination: ${selectedDestination.title}", style = MaterialTheme.typography.bodySmall)
                     Text(status, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(10.dp))                    if (smsRoleWasTemporary && SmsRoleCoordinator.isDefaultSmsApp(context)) {
+                    Spacer(Modifier.height(10.dp))
+                    if (smsRoleWasTemporary && SmsRoleCoordinator.isDefaultSmsApp(context)) {
                         TextButton(onClick = {
                             smsReturnLabel = SmsRoleCoordinator.previousDefaultLabel(context)
                             showSmsReturnDialog = true
