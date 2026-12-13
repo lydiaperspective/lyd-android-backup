@@ -851,6 +851,39 @@ private fun BackupHome() {
                         }
                     ) { Text(if (callLogsRestored) "Call history restored" else "Restore call history") }
                     TextButton(
+                        enabled = inspected.calendarEvents.length() > 0 && !working,
+                        onClick = {
+                            val rows = buildString {
+                                appendLine("Title,Start local,End local,Start timestamp,End timestamp,All day,Time zone,Location,Description,Recurrence rule,Attendees")
+                                for (index in 0 until inspected.calendarEvents.length()) {
+                                    val event = inspected.calendarEvents.optJSONObject(index) ?: continue
+                                    val start = event.optLong("dtstart")
+                                    val end = if (event.isNull("dtend")) 0L else event.optLong("dtend")
+                                    val attendees = event.optJSONArray("attendees") ?: JSONArray()
+                                    val attendeeEmails = (0 until attendees.length()).mapNotNull { attendees.optJSONObject(it)?.optString("email")?.takeIf { value -> value.isNotBlank() && value != "null" } }
+                                    val fields = listOf(
+                                        event.optString("title").takeUnless { it == "null" }.orEmpty(),
+                                        if (start > 0L) SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(start)) else "",
+                                        if (end > 0L) SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(end)) else "",
+                                        start.toString(),
+                                        if (end > 0L) end.toString() else "",
+                                        event.optBoolean("all_day").toString(),
+                                        event.optString("event_timezone").takeUnless { it == "null" }.orEmpty(),
+                                        event.optString("event_location").takeUnless { it == "null" }.orEmpty(),
+                                        event.optString("description").takeUnless { it == "null" }.orEmpty(),
+                                        event.optString("rrule").takeUnless { it == "null" }.orEmpty(),
+                                        attendeeEmails.joinToString("; ")
+                                    )
+                                    appendLine(fields.joinToString(",") { value ->
+                                        "\"" + value.replace("\"", "\"\"") + "\""
+                                    })
+                                }
+                            }
+                            pendingCsvData = rows
+                            appInventoryLauncher.launch("Lyd-calendar-events.csv")
+                        }
+                    ) { Text("Export calendar (CSV)") }
+                    TextButton(
                         enabled = inspected.calendarEvents.length() > 0 && !calendarRestored && !working,
                         onClick = {
                             val canReadCalendar = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
