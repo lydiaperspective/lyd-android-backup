@@ -7,7 +7,6 @@ import android.provider.ContactsContract
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.io.FileInputStream
 import java.io.IOException
 import java.util.zip.ZipFile
 import javax.crypto.Cipher
@@ -68,10 +67,7 @@ object BackupArchiveReader {
             ZipFile(decrypted).use { zip ->
                 val manifestEntry = zip.getEntry("manifest.json")
                     ?: throw IOException("The archive is missing manifest.json.")
-                if (manifestEntry.size > MAX_JSON_BYTES) throw IOException("The backup manifest is unexpectedly large.")
-                val manifest = zip.getInputStream(manifestEntry).bufferedReader(Charsets.UTF_8).use {
-                    JSONObject(it.readText())
-                }
+                val manifest = JSONObject(readUtf8Bounded(zip, manifestEntry, "manifest.json"))
                 if (manifest.optString("format") != "lydbackup" || manifest.optInt("format_version") != 1) {
                     throw IOException("This backup format version is not supported.")
                 }
@@ -86,8 +82,13 @@ object BackupArchiveReader {
             }
         } catch (error: Exception) {
             decrypted.delete()
-            if (error is javax.crypto.AEADBadTagException ||
-                error.cause is javax.crypto.AEADBadTagException) {
+            var cause: Throwable? = error
+            var authenticationFailure = false
+            while (cause != null) {
+                if (cause is javax.crypto.AEADBadTagException) authenticationFailure = true
+                cause = cause.cause
+            }
+            if (authenticationFailure) {
                 throw IOException("The password is incorrect or the archive has been modified.")
             }
             throw error
@@ -99,9 +100,24 @@ object BackupArchiveReader {
     private fun readArray(zip: ZipFile, name: String): JSONArray {
         val entry = zip.getEntry(name) ?: return JSONArray()
         if (entry.size > MAX_JSON_BYTES) throw IOException("$name exceeds the safe size limit.")
-        return zip.getInputStream(entry).bufferedReader(Charsets.UTF_8).use {
-            JSONArray(it.readText())
+        return JSONArray(readUtf8Bounded(zip, entry, name))
+    }
+
+    private fun readUtf8Bounded(zip: ZipFile, entry: java.util.zip.ZipEntry, name: String): String {
+        if (entry.size > MAX_JSON_BYTES) throw IOException("$name exceeds the safe size limit.")
+        val output = java.io.ByteArrayOutputStream()
+        zip.getInputStream(entry).use { input ->
+            val buffer = ByteArray(8192)
+            var total = 0L
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > MAX_JSON_BYTES) throw IOException("$name exceeds the safe size limit.")
+                output.write(buffer, 0, count)
+            }
         }
+        return output.toString(Charsets.UTF_8.name())
     }
 
     private fun readFully(input: java.io.InputStream, bytes: ByteArray) {
