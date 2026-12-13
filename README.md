@@ -13,6 +13,7 @@ A native Kotlin/Jetpack Compose Android backup utility for user-accessible devic
 - PBKDF2-HMAC-SHA256 password-based key derivation (210,000 iterations).
 - Contacts export to JSON (names, phone numbers, email addresses, structured name components, organization details, nicknames, postal addresses, birthdays/events, websites, relationships, SIP addresses, IM handles, notes and contact photos where exposed by the Android Contacts provider).
 - Call-log export to JSON.
+- Calendar event export including recurrence rules, attendees and reminders; restore inserts into a matching writable calendar when available (otherwise the first writable calendar) and skips matching events already present.
 - SMS and MMS backup to JSON indexes with binary MMS parts preserved as ZIP entries, subject to Android default-SMS-role and provider availability.
 - Photos and videos copied into the encrypted archive through MediaStore, subject to Android media permissions and Android's limited-photo selection mode.
 - Audio files copied into the encrypted archive through MediaStore, subject to Android media permissions.
@@ -22,6 +23,7 @@ A native Kotlin/Jetpack Compose Android backup utility for user-accessible devic
 - Per-category error reporting inside the archive manifest.
 - Archive verification: decrypts into private cache storage, checks the AES-GCM authentication tag, validates the format/version and reads the manifest and data indexes before enabling restore.
 - Contacts restore with a preview and explicit user confirmation; requires Contacts write permission.
+- Calendar restore with explicit user confirmation; requires Calendar write permission and a writable calendar on the destination device. Events are mapped to a matching account/calendar when available, otherwise to the first writable calendar. Matching title/start-time events in that calendar are skipped.
 - Call-log restore with explicit confirmation; requires Call Log write permission, skips matching number/date/duration/type records already present, and is subject to Android/provider restrictions.
 - Photos, videos and audio restore from the authenticated archive into new `Pictures/Lyd Backup`, `Movies/Lyd Backup` and `Music/Lyd Backup` media folders. Existing files are not overwritten.
 
@@ -46,7 +48,7 @@ This is not a complete device image and cannot clone every part of Android:
 - Contacts restore supports names, phone numbers, email addresses and common additional contact data rows including structured name components, organizations, nicknames, postal addresses, birthdays/events, websites, relationships, SIP addresses, IM handles, notes and contact photos (up to 20 MB each). Unsupported/custom provider-specific data types are skipped. It adds contacts as new local records and may create duplicates; it does not merge or overwrite existing contacts.
 - SMS and MMS backup/restore are implemented for messages already available in Android's telephony provider. MMS includes addresses and text/binary parts. Lyd requests Android's default SMS role before requesting SMS access or writing restored messages. Android requires the user to approve the role request; after the operation, Lyd opens Default apps so the user can select the previously active messaging app. Ordinary apps cannot silently switch the role back. Incoming SMS received while Lyd temporarily holds the role is added to the SMS provider. Incoming MMS payloads are retained privately, included in encrypted backups, and restored to private recovery storage; they are not decoded/imported into the MMS provider or displayed in the messaging inbox, so do not rely on Lyd as a full-time messaging app yet. RCS remains unavailable through the general Android APIs. Call-log restore depends on Android granting call-log write access and skips records matching number, date, duration and call type. Media restore creates new library entries and does not overwrite existing files.
 - Installed-app export currently records launcher-visible app metadata only. It does not yet package APKs or app data.
-- RCS backup/restore, scheduled backups and incremental backups are not implemented yet.
+- RCS backup/restore, scheduled backups and incremental backups are not implemented yet. Calendar provider behavior and recurrence/attendee synchronization should be validated on-device.
 - Android restricts SMS and call-log permissions and their distribution. Permission prompts may be unavailable or denied depending on device, installer and distribution channel.
 
 The app must report inaccessible categories rather than imply that a backup is complete. Always verify an archive before relying on it as the only copy of important data.
