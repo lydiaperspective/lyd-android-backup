@@ -73,6 +73,7 @@ private fun BackupHome() {
     var archiveUri by remember { mutableStateOf<Uri?>(null) }
     var archiveInspection by remember { mutableStateOf<ArchiveInspection?>(null) }
     var contactsRestored by remember { mutableStateOf(false) }
+    var callLogsRestored by remember { mutableStateOf(false) }
 
     val documentLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -128,6 +129,7 @@ private fun BackupHome() {
                     archiveInspection?.deleteTemporaryFile()
                     archiveInspection = it
                     contactsRestored = false
+                    callLogsRestored = false
                     showRestorePreview = true
                     status = "Backup authenticated and verified."
                 },
@@ -152,7 +154,6 @@ private fun BackupHome() {
             outcome.fold(
                 onSuccess = {
                     contactsRestored = true
-                    inspected.deleteTemporaryFile()
                     status = "Restored $it contacts. Existing contacts were not removed; duplicates may be created."
                 },
                 onFailure = {
@@ -167,6 +168,34 @@ private fun BackupHome() {
     ) { granted ->
         if (granted) restoreContactsNow()
         else status = "Contacts permission was denied; no contacts were restored."
+    }
+
+    fun restoreCallLogsNow() {
+        val inspected = archiveInspection ?: return
+        working = true
+        status = "Restoring call history…"
+        scope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching { BackupCallLogRestorer.restore(context, inspected.callLogs) }
+            }
+            working = false
+            outcome.fold(
+                onSuccess = {
+                    callLogsRestored = true
+                    status = "Restored $it call-log entries. Existing history was not removed; duplicates may be created."
+                },
+                onFailure = {
+                    status = "Call-log restore failed: ${it.message ?: "Unknown error"}"
+                }
+            )
+        }
+    }
+
+    val callLogRestorePermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) restoreCallLogsNow()
+        else status = "Call-log write permission was denied; no call history was restored."
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -282,7 +311,7 @@ private fun BackupHome() {
             if (showLimits) {
                 item {
                     Text("Android restrictions", style = MaterialTheme.typography.titleMedium)
-                    Text("RCS messages and other apps' private data are not available through general public APIs. SMS restoration requires the default SMS role. Encrypted backup verification is available; contact restore is supported, while SMS, call-log and media restore are still pending.",
+                    Text("RCS messages and other apps' private data are not available through general public APIs. SMS restoration requires the default SMS role. Encrypted backup verification, contact restore and call-log restore are supported. SMS restore needs the default SMS role; media restore is still pending.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -362,7 +391,7 @@ private fun BackupHome() {
                     Text("SMS entries: ${inspected.sms.length()}")
                     Text("Photos/videos: ${inspected.mediaCounts["photos"] ?: 0}")
                     Text("Audio files: ${inspected.mediaCounts["audio"] ?: 0}")
-                    Text("Contact restore adds records; it does not delete or merge existing contacts. Restoring again can create duplicates.")
+                    Text("Restore actions add records; they do not remove or merge existing data. Restoring the same archive again can create duplicates.")
                     if (categories != null) {
                         Text("Category results: " + categories.keys().asSequence().joinToString { key ->
                             "$key: ${categories.optJSONObject(key)?.optString("status") ?: "unknown"}"
@@ -372,16 +401,28 @@ private fun BackupHome() {
                 }
             },
             confirmButton = {
-                TextButton(
-                    enabled = inspected.contacts.length() > 0 && !contactsRestored && !working,
-                    onClick = {
-                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
-                            restoreContactsNow()
-                        } else {
-                            contactRestorePermission.launch(Manifest.permission.WRITE_CONTACTS)
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(
+                        enabled = inspected.contacts.length() > 0 && !contactsRestored && !working,
+                        onClick = {
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+                                restoreContactsNow()
+                            } else {
+                                contactRestorePermission.launch(Manifest.permission.WRITE_CONTACTS)
+                            }
                         }
-                    }
-                ) { Text(if (contactsRestored) "Contacts restored" else "Restore contacts") }
+                    ) { Text(if (contactsRestored) "Contacts restored" else "Restore contacts") }
+                    TextButton(
+                        enabled = inspected.callLogs.length() > 0 && !callLogsRestored && !working,
+                        onClick = {
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CALL_LOG) == PackageManager.PERMISSION_GRANTED) {
+                                restoreCallLogsNow()
+                            } else {
+                                callLogRestorePermission.launch(Manifest.permission.WRITE_CALL_LOG)
+                            }
+                        }
+                    ) { Text(if (callLogsRestored) "Call history restored" else "Restore call history") }
+                }
             },
             dismissButton = {
                 TextButton(onClick = {
