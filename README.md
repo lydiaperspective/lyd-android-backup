@@ -7,7 +7,9 @@ A native Kotlin/Jetpack Compose Android backup utility for user-accessible devic
 - Material 3 dark interface with independent category switches.
 - Destination choices for phone storage, USB-C storage and network storage.
 - Android Storage Access Framework file picker for choosing the final archive location.
-- ZIP archive with a versioned `manifest.json`.
+- Password-protected archive with a versioned `manifest.json` inside an encrypted ZIP payload.
+- AES-256-GCM authenticated encryption, using a fresh random salt and nonce per archive.
+- PBKDF2-HMAC-SHA256 password-based key derivation (210,000 iterations).
 - Contacts export to JSON (names, phone numbers and email addresses).
 - Call-log export to JSON.
 - SMS export to JSON, subject to Android permission availability.
@@ -35,7 +37,12 @@ This is not a complete device image and cannot clone every part of Android:
 - SMS restore requires the app to hold the default SMS role. This MVP only exports SMS; it does not restore messages.
 - Contacts and call-log restore are not implemented yet.
 - Installed-app export currently records launcher-visible app metadata only. It does not yet package APKs or app data.
-- Photos, videos, documents, audio, settings, encryption, scheduled backups, incremental backups and restore are planned, not implemented.
+- Photos, videos, documents, audio, settings, scheduled backups, incremental backups and restore are planned, not implemented.
 - Android restricts SMS and call-log permissions and their distribution. Permission prompts may be unavailable or denied depending on device, installer and distribution channel.
 
 The app must report inaccessible categories rather than imply that a backup is complete. Always verify an archive before relying on it as the only copy of important data.
+
+
+## Encrypted archive format
+
+New `.lydbackup` files begin with the 8-byte `LYDBKUP1` marker, followed by a 16-byte random salt and 12-byte AES-GCM nonce. The remaining bytes are the authenticated encrypted ZIP payload. A password of at least 12 characters is required. The password is not stored in the archive and cannot be recovered; losing it means losing access to that backup. Keep a second copy of important archives and test recovery before relying on them.
