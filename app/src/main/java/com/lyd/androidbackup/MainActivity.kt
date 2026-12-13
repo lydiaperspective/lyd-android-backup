@@ -80,6 +80,11 @@ private fun BackupHome() {
     var callLogsRestored by remember { mutableStateOf(false) }
     var mediaRestored by remember { mutableStateOf(false) }
     var settingsRestored by remember { mutableStateOf(false) }
+    var smsRestored by remember { mutableStateOf(false) }
+    var pendingSmsRoleRequest by remember { mutableStateOf(false) }
+    var showSmsReturnDialog by remember { mutableStateOf(false) }
+    var smsReturnLabel by remember { mutableStateOf<String?>(null) }
+    var smsRoleWasTemporary by remember { mutableStateOf(false) }
 
     val documentLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -138,6 +143,7 @@ private fun BackupHome() {
                     callLogsRestored = false
                     mediaRestored = false
                     settingsRestored = false
+                    smsRestored = false
                     showRestorePreview = true
                     status = "Backup authenticated and verified."
                 },
@@ -265,7 +271,7 @@ private fun BackupHome() {
         showPasswordDialog = true
     }
 
-    fun requestDestination() {
+    fun requestDestinationPermissions() {
         if (working) return
         pendingCategories = enabled.filterValues { it }.keys
         val required = buildList {
@@ -298,6 +304,45 @@ private fun BackupHome() {
         }
     }
 
+    val smsRoleLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        pendingSmsRoleRequest = SmsRoleCoordinator.isDefaultSmsApp(context)
+        if (!pendingSmsRoleRequest) {
+            SmsRoleCoordinator.clearPreviousDefault(context)
+            status = "Android did not make Lyd the default SMS app. SMS backup was not started."
+        } else {
+            smsRoleWasTemporary = SmsRoleCoordinator.previousDefaultPackage(context) != null
+            status = "Lyd is temporarily the default SMS app. Continuing the backup setup."
+        }
+    }
+
+    fun requestDestination() {
+        if (working) return
+        pendingCategories = enabled.filterValues { it }.keys
+        if ("sms" in pendingCategories && !SmsRoleCoordinator.isDefaultSmsApp(context)) {
+            if (!SmsRoleCoordinator.isRoleAvailable(context)) {
+                status = "This device does not offer the Android default SMS role."
+                return
+            }
+            SmsRoleCoordinator.rememberPreviousDefault(context)
+            val request = SmsRoleCoordinator.requestRoleIntent(context)
+            if (request == null) {
+                status = "Android could not start the SMS role request."
+            } else {
+                smsRoleLauncher.launch(request)
+            }
+        } else {
+            requestDestinationPermissions()
+        }
+    }
+
+    LaunchedEffect(pendingSmsRoleRequest) {
+        if (pendingSmsRoleRequest) {
+            pendingSmsRoleRequest = false
+            requestDestinationPermissions()
+        }
+    }
     fun launchDestinationPicker() {
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
         documentLauncher.launch("lyd-backup-$stamp.lydbackup")
