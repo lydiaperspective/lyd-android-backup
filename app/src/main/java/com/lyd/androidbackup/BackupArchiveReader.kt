@@ -202,6 +202,44 @@ object BackupContactRestorer {
                     .withValue(ContactsContract.CommonDataKinds.Email.TYPE, email.optInt("type", ContactsContract.CommonDataKinds.Email.TYPE_OTHER))
                     .build()
             }
+            val supportedMimeTypes = setOf(
+                ContactsContract.CommonDataKinds.Organization.CONTENT_ITEM_TYPE,
+                ContactsContract.CommonDataKinds.Nickname.CONTENT_ITEM_TYPE,
+                ContactsContract.CommonDataKinds.StructuredPostal.CONTENT_ITEM_TYPE,
+                ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE,
+                ContactsContract.CommonDataKinds.Website.CONTENT_ITEM_TYPE,
+                ContactsContract.CommonDataKinds.Relation.CONTENT_ITEM_TYPE,
+                ContactsContract.CommonDataKinds.SipAddress.CONTENT_ITEM_TYPE,
+                ContactsContract.CommonDataKinds.Im.CONTENT_ITEM_TYPE,
+                ContactsContract.CommonDataKinds.Note.CONTENT_ITEM_TYPE
+            )
+            val dataRows = contact.optJSONArray("data_rows") ?: JSONArray()
+            val dataColumns = arrayOf(
+                ContactsContract.Data.DATA1, ContactsContract.Data.DATA2,
+                ContactsContract.Data.DATA3, ContactsContract.Data.DATA4,
+                ContactsContract.Data.DATA5, ContactsContract.Data.DATA6,
+                ContactsContract.Data.DATA7, ContactsContract.Data.DATA8,
+                ContactsContract.Data.DATA9, ContactsContract.Data.DATA10,
+                ContactsContract.Data.DATA11, ContactsContract.Data.DATA12,
+                ContactsContract.Data.DATA13, ContactsContract.Data.DATA14
+            )
+            for (rowIndex in 0 until dataRows.length()) {
+                val row = dataRows.optJSONObject(rowIndex) ?: continue
+                val mime = row.optString("mime_type")
+                if (mime !in supportedMimeTypes) continue
+                val values = row.optJSONObject("values") ?: JSONObject()
+                val operation = ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                    .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, rawContactIndex)
+                    .withValue(ContactsContract.Data.MIMETYPE, mime)
+                for (columnIndex in dataColumns.indices) {
+                    val key = "data${columnIndex + 1}"
+                    if (values.has(key) && !values.isNull(key)) {
+                        operation.withValue(dataColumns[columnIndex], values.optString(key))
+                    }
+                }
+                operations += operation.build()
+            }
+
             resolver.applyBatch(ContactsContract.AUTHORITY, operations)
             restored++
         }
