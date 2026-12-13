@@ -9,6 +9,7 @@ import android.provider.Telephony
 object SmsRoleCoordinator {
     private const val PREFS = "sms_role_handoff"
     private const val PREVIOUS_PACKAGE = "previous_default_package"
+    private const val TEMPORARY_HANDOFF = "temporary_handoff"
 
     fun isDefaultSmsApp(context: Context): Boolean =
         Telephony.Sms.getDefaultSmsPackage(context) == context.packageName
@@ -26,11 +27,19 @@ object SmsRoleCoordinator {
 
     fun rememberPreviousDefault(context: Context) {
         val current = Telephony.Sms.getDefaultSmsPackage(context)
-        if (!current.isNullOrBlank() && current != context.packageName) {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit().putString(PREVIOUS_PACKAGE, current).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
+            if (!current.isNullOrBlank() && current != context.packageName) {
+                putString(PREVIOUS_PACKAGE, current)
+            } else {
+                remove(PREVIOUS_PACKAGE)
+            }
+            putBoolean(TEMPORARY_HANDOFF, true)
         }
     }
+
+    fun isTemporaryHandoff(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(TEMPORARY_HANDOFF, false)
 
     fun previousDefaultPackage(context: Context): String? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -52,6 +61,6 @@ object SmsRoleCoordinator {
 
     fun clearPreviousDefault(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().remove(PREVIOUS_PACKAGE).apply()
+            .edit().remove(PREVIOUS_PACKAGE).remove(TEMPORARY_HANDOFF).apply()
     }
 }
