@@ -14,7 +14,7 @@ A native Kotlin/Jetpack Compose Android backup utility for user-accessible devic
 - Contacts export to JSON (names, phone numbers and email addresses).
 - Call-log export to JSON.
 - SMS export to JSON, subject to Android permission availability.
-- Photos and videos copied into the encrypted archive through MediaStore, subject to Android media permissions and photo-selection limits.
+- Photos and videos copied into the encrypted archive through MediaStore, subject to Android media permissions and Android's limited-photo selection mode.
 - Audio files copied into the encrypted archive through MediaStore, subject to Android media permissions.
 - Launcher-visible installed-app inventory (package, version and label; no APK extraction).
 - Per-category error reporting inside the archive manifest.
