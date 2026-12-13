@@ -16,6 +16,7 @@ A native Kotlin/Jetpack Compose Android backup utility for user-accessible devic
 - SMS and MMS backup to JSON indexes with binary MMS parts preserved as ZIP entries, subject to Android default-SMS-role and provider availability.
 - Photos and videos copied into the encrypted archive through MediaStore, subject to Android media permissions and Android's limited-photo selection mode.
 - Audio files copied into the encrypted archive through MediaStore, subject to Android media permissions.
+- Documents and downloads copied recursively from a folder explicitly selected through Android's Storage Access Framework. Restore writes into a folder selected by the user, recreates subfolders, and gives conflicting filenames a restored suffix. Limits: 1 GB per file and 10 GB total per archive.
 - Launcher-visible installed-app inventory (package, version and label; no APK extraction).
 - Allowlisted system settings export and restore for font scale, brightness, rotation, screen timeout, time format and selected sound/haptic preferences. Restore requires the user to grant Android's special Modify System Settings access.
 - Per-category error reporting inside the archive manifest.
@@ -28,13 +29,13 @@ A native Kotlin/Jetpack Compose Android backup utility for user-accessible devic
 
 - **Internal storage:** Choose a folder on the phone in the Android system file picker.
 - **USB-C storage:** Connect a USB drive, then choose it in the same picker.
-- **SMB/NAS:** Choose an SMB share exposed by an installed Android Storage Access Framework document provider. Android does not include a universal SMB document provider, so the availability and authentication UI depend on the provider/file-picker installed on the device. The app writes the archive through the provider's document URI and does not store NAS passwords.
+- **SMB/NAS:** Choose an SMB share exposed by an installed Android Storage Access Framework document provider. The same provider can be used when selecting the documents source or restore destination folder. Android does not include a universal SMB document provider, so the availability and authentication UI depend on the provider/file-picker installed on the device. The app writes the archive through the provider's document URI and does not store NAS passwords.
 
 The destination labels guide the user, while the system picker grants access to the actual location. For SMB, install or enable a file provider that exposes the NAS share as a document location.
 
 ## Build
 
-Open the project root in Android Studio with Android SDK 36 installed, allow Gradle sync, then run the `app` configuration on a device. This repository does not yet include a Gradle wrapper or a verified CI build.
+Open the project root in Android Studio with Android SDK 36 installed, allow Gradle sync, then run the `app` configuration on a device. CI builds the debug APK using Gradle 8.13; device-level restore testing is still required.
 
 ## Important platform limitations
 
@@ -45,7 +46,7 @@ This is not a complete device image and cannot clone every part of Android:
 - Contacts restore is implemented for names, phone numbers and email addresses. It adds contacts as new local records and may create duplicates; it does not merge or overwrite existing contacts.
 - SMS and MMS backup/restore are implemented for messages already available in Android's telephony provider. MMS includes addresses and text/binary parts. Lyd requests Android's default SMS role before requesting SMS access or writing restored messages. Android requires the user to approve the role request; after the operation, Lyd opens Default apps so the user can select the previously active messaging app. Ordinary apps cannot silently switch the role back. Incoming SMS received while Lyd temporarily holds the role is added to the SMS provider. Incoming MMS payloads are retained privately, included in encrypted backups, and restored to private recovery storage; they are not decoded/imported into the MMS provider or displayed in the messaging inbox, so do not rely on Lyd as a full-time messaging app yet. RCS remains unavailable through the general Android APIs. Call-log restore depends on Android granting call-log write access. Media restore creates new library entries and does not overwrite existing files.
 - Installed-app export currently records launcher-visible app metadata only. It does not yet package APKs or app data.
-- RCS backup/restore, documents/downloads, scheduled backups and incremental backups are not implemented yet.
+- RCS backup/restore, scheduled backups and incremental backups are not implemented yet.
 - Android restricts SMS and call-log permissions and their distribution. Permission prompts may be unavailable or denied depending on device, installer and distribution channel.
 
 The app must report inaccessible categories rather than imply that a backup is complete. Always verify an archive before relying on it as the only copy of important data.
