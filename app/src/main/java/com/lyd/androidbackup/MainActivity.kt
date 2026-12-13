@@ -85,8 +85,12 @@ private fun BackupHome() {
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) {
-        launchDestinationPicker()
+    ) { results ->
+        if (results.values.all { it }) {
+            showDestinationPicker = true
+        } else {
+            status = "Some required permissions were denied. Enable them in Android Settings to include those categories."
+        }
     }
 
     fun requestDestination() {
