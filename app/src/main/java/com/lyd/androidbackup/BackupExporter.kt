@@ -78,6 +78,17 @@ object BackupExporter {
                 runCategory("contacts", "contacts.json") { exportContacts(context) }
                 runCategory("call_logs", "call-logs.json") { exportCallLogs(context) }
                 runCategory("sms", "sms.json") { exportSms(context) }
+                if ("sms" in selected) {
+                    try {
+                        val mms = exportMms(context, zip)
+                        addJson("mms.json", mms)
+                        report.put("mms", JSONObject().put("status", "success").put("records", mms.length()))
+                    } catch (e: SecurityException) {
+                        report.put("mms", JSONObject().put("status", "permission_denied").put("detail", e.message ?: "MMS permission denied"))
+                    } catch (e: Exception) {
+                        report.put("mms", JSONObject().put("status", "error").put("detail", e.message ?: e.javaClass.simpleName))
+                    }
+                }
                 runCategory("apps", "installed-apps.json") { exportApps(context) }
                 runCategory("settings", "device-settings.json") { exportSettings(context) }
 
@@ -251,6 +262,90 @@ object BackupExporter {
                     .put("body", cursor.getString(4))
                     .put("read", cursor.getInt(5) != 0)
                     .put("thread_id", cursor.getLong(6)))
+            }
+        }
+        return result
+    }
+
+
+    /**
+     * Exports MMS headers, addresses and parts while Lyd holds the default SMS role.
+     * Binary parts are stored as independent ZIP entries; text parts remain in the index.
+     */
+    private fun exportMms(context: Context, zip: ZipOutputStream): JSONArray {
+        val resolver = context.contentResolver
+        val result = JSONArray()
+        val projection = arrayOf("_id", "date", "msg_box", "sub", "ct", "m_size", "date_sent", "read")
+        resolver.query(Telephony.Mms.CONTENT_URI, projection, null, null, "date ASC")?.use { messages ->
+            while (messages.moveToNext()) {
+                val messageId = messages.getLong(0)
+                val item = JSONObject()
+                    .put("date_epoch_seconds", messages.getLong(1))
+                    .put("message_box", messages.getInt(2))
+                    .put("subject", messages.getString(3))
+                    .put("content_type", messages.getString(4))
+                    .put("size_bytes", messages.getLong(5))
+                    .put("date_sent_epoch_seconds", messages.getLong(6))
+                    .put("read", messages.getInt(7) != 0)
+                    .put("addresses", JSONArray())
+                    .put("parts", JSONArray())
+
+                resolver.query(
+                    Telephony.Mms.Addr.CONTENT_URI,
+                    arrayOf("address", "type", "charset"),
+                    "msg_id=?",
+                    arrayOf(messageId.toString()),
+                    null
+                )?.use { addresses ->
+                    while (addresses.moveToNext()) {
+                        item.getJSONArray("addresses").put(JSONObject()
+                            .put("address", addresses.getString(0))
+                            .put("type", addresses.getInt(1))
+                            .put("charset", addresses.getInt(2)))
+                    }
+                }
+
+                resolver.query(
+                    Telephony.Mms.Part.CONTENT_URI,
+                    arrayOf("_id", "seq", "ct", "name", "fn", "text", "chset"),
+                    "mid=?",
+                    arrayOf(messageId.toString()),
+                    "seq ASC"
+                )?.use { parts ->
+                    while (parts.moveToNext()) {
+                        val partId = parts.getLong(0)
+                        val contentType = parts.getString(2) ?: "application/octet-stream"
+                        val part = JSONObject()
+                            .put("sequence", parts.getInt(1))
+                            .put("content_type", contentType)
+                            .put("name", parts.getString(3))
+                            .put("filename", parts.getString(4))
+                            .put("charset", parts.getInt(6))
+                        val text = parts.getString(5)
+                        if (text != null) {
+                            part.put("text", text)
+                        } else {
+                            val partUri = android.content.ContentUris.withAppendedId(Telephony.Mms.Part.CONTENT_URI, partId)
+                            val archivePath = "mms/parts/${messageId}_${partId}.bin"
+                            resolver.openInputStream(partUri)?.use { input ->
+                                zip.putNextEntry(ZipEntry(archivePath))
+                                val buffer = ByteArray(64 * 1024)
+                                var total = 0L
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    total += count
+                                    if (total > 1_073_741_824L) throw IllegalStateException("An MMS attachment exceeds the 1 GB backup limit.")
+                                    zip.write(buffer, 0, count)
+                                }
+                                zip.closeEntry()
+                            } ?: throw IllegalStateException("Could not read MMS part $partId.")
+                            part.put("archive_path", archivePath)
+                        }
+                        item.getJSONArray("parts").put(part)
+                    }
+                }
+                result.put(item)
             }
         }
         return result
