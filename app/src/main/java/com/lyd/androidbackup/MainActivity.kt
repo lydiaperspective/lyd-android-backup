@@ -765,6 +765,50 @@ private fun BackupHome() {
                     Text("RCS messages are not accessible through the general Android backup APIs.")
                     Text("Photos/videos: ${inspected.mediaCounts["photos"] ?: 0}")
                     Text("Audio files: ${inspected.mediaCounts["audio"] ?: 0}")
+                    TextButton(
+                        enabled = inspected.mediaPhotos.length() > 0 && !working,
+                        onClick = {
+                            val rows = buildString {
+                                appendLine("Display name,MIME type,Size bytes,Date added epoch seconds,MediaStore relative path,Archive path")
+                                for (index in 0 until inspected.mediaPhotos.length()) {
+                                    val item = inspected.mediaPhotos.optJSONObject(index) ?: continue
+                                    val fields = listOf(
+                                        item.optString("display_name").takeUnless { it == "null" }.orEmpty(),
+                                        item.optString("mime_type").takeUnless { it == "null" }.orEmpty(),
+                                        item.optLong("size_bytes").toString(),
+                                        item.optLong("date_added_epoch_seconds").toString(),
+                                        item.optString("relative_path").takeUnless { it == "null" }.orEmpty(),
+                                        item.optString("archive_path").takeUnless { it == "null" }.orEmpty()
+                                    )
+                                    appendLine(fields.joinToString(",") { value -> "\"" + value.replace("\"", "\"\"") + "\"" })
+                                }
+                            }
+                            pendingCsvData = rows
+                            appInventoryLauncher.launch("Lyd-photos-videos-index.csv")
+                        }
+                    ) { Text("Export photos/videos index (CSV)") }
+                    TextButton(
+                        enabled = inspected.mediaAudio.length() > 0 && !working,
+                        onClick = {
+                            val rows = buildString {
+                                appendLine("Display name,MIME type,Size bytes,Date added epoch seconds,MediaStore relative path,Archive path")
+                                for (index in 0 until inspected.mediaAudio.length()) {
+                                    val item = inspected.mediaAudio.optJSONObject(index) ?: continue
+                                    val fields = listOf(
+                                        item.optString("display_name").takeUnless { it == "null" }.orEmpty(),
+                                        item.optString("mime_type").takeUnless { it == "null" }.orEmpty(),
+                                        item.optLong("size_bytes").toString(),
+                                        item.optLong("date_added_epoch_seconds").toString(),
+                                        item.optString("relative_path").takeUnless { it == "null" }.orEmpty(),
+                                        item.optString("archive_path").takeUnless { it == "null" }.orEmpty()
+                                    )
+                                    appendLine(fields.joinToString(",") { value -> "\"" + value.replace("\"", "\"\"") + "\"" })
+                                }
+                            }
+                            pendingCsvData = rows
+                            appInventoryLauncher.launch("Lyd-audio-index.csv")
+                        }
+                    ) { Text("Export audio index (CSV)") }
                     Text("Documents and downloads: ${inspected.documents.length()}")
                     Text("Supported settings: ${inspected.settings.length()}")
                     Text("System settings restore can change display, rotation, timeout and sound preferences.")
