@@ -84,6 +84,7 @@ private fun BackupHome() {
     var pendingSmsRoleRequest by remember { mutableStateOf(false) }
     var pendingSmsAction by remember { mutableStateOf("none") }
     var showSmsReturnDialog by remember { mutableStateOf(false) }
+    var showSmsRoleWarning by remember { mutableStateOf(false) }
     var smsReturnLabel by remember { mutableStateOf<String?>(null) }
     var smsRoleWasTemporary by remember { mutableStateOf(false) }
 
@@ -369,15 +370,8 @@ private fun BackupHome() {
                 status = "This device does not offer the Android default SMS role."
                 return
             }
-            SmsRoleCoordinator.rememberPreviousDefault(context)
             pendingSmsAction = "backup"
-            val request = SmsRoleCoordinator.requestRoleIntent(context)
-            if (request == null) {
-                pendingSmsAction = "none"
-                status = "Android could not start the SMS role request."
-            } else {
-                smsRoleLauncher.launch(request)
-            }
+            showSmsRoleWarning = true
         } else {
             requestDestinationPermissions()
         }
@@ -392,15 +386,8 @@ private fun BackupHome() {
             status = "This device does not offer the Android default SMS role."
             return
         }
-        SmsRoleCoordinator.rememberPreviousDefault(context)
         pendingSmsAction = "restore"
-        val request = SmsRoleCoordinator.requestRoleIntent(context)
-        if (request == null) {
-            pendingSmsAction = "none"
-            status = "Android could not start the SMS role request."
-        } else {
-            smsRoleLauncher.launch(request)
-        }
+        showSmsRoleWarning = true
     }
 
     val smsReturnSettingsLauncher = rememberLauncherForActivityResult(
@@ -658,6 +645,31 @@ private fun BackupHome() {
         )
     }
 
+    if (showSmsRoleWarning) {
+        AlertDialog(
+            onDismissRequest = { showSmsRoleWarning = false; pendingSmsAction = "none" },
+            title = { Text("Temporarily use Lyd for SMS") },
+            text = {
+                Text("Android requires Lyd to become the default SMS app before it can back up or restore text messages. Incoming SMS will be saved. MMS is not fully supported yet: incoming MMS data is retained privately but will not appear in your normal messaging app. RCS is unavailable. When the operation finishes, Android Default apps settings will let you select your previous messaging app again.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showSmsRoleWarning = false
+                    SmsRoleCoordinator.rememberPreviousDefault(context)
+                    val request = SmsRoleCoordinator.requestRoleIntent(context)
+                    if (request == null) {
+                        pendingSmsAction = "none"
+                        status = "Android could not start the SMS role request."
+                    } else {
+                        smsRoleLauncher.launch(request)
+                    }
+                }) { Text("Continue") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSmsRoleWarning = false; pendingSmsAction = "none" }) { Text("Cancel") }
+            }
+        )
+    }
     if (showSmsReturnDialog) {
         AlertDialog(
             onDismissRequest = { showSmsReturnDialog = false },
