@@ -990,6 +990,29 @@ private fun BackupHome() {
                         onClick = { requestSmsRestore() }
                     ) { Text(if (smsRestored) "Messaging restored" else "Restore SMS, MMS & retained payloads") }
                     TextButton(
+                        enabled = inspected.documents.length() > 0 && !working,
+                        onClick = {
+                            val rows = buildString {
+                                appendLine("Display name,Relative path,MIME type,Size bytes,Archive path")
+                                for (index in 0 until inspected.documents.length()) {
+                                    val file = inspected.documents.optJSONObject(index) ?: continue
+                                    val fields = listOf(
+                                        file.optString("display_name").takeUnless { it == "null" }.orEmpty(),
+                                        file.optString("relative_path").takeUnless { it == "null" }.orEmpty(),
+                                        file.optString("mime_type").takeUnless { it == "null" }.orEmpty(),
+                                        file.optLong("size_bytes").toString(),
+                                        file.optString("archive_path").takeUnless { it == "null" }.orEmpty()
+                                    )
+                                    appendLine(fields.joinToString(",") { value ->
+                                        "\"" + value.replace("\"", "\"\"") + "\""
+                                    })
+                                }
+                            }
+                            pendingCsvData = rows
+                            appInventoryLauncher.launch("Lyd-documents-index.csv")
+                        }
+                    ) { Text("Export documents index (CSV)") }
+                    TextButton(
                         enabled = inspected.documents.length() > 0 && !documentsRestored && !working,
                         onClick = { restoreDocumentsTreeLauncher.launch(null) }
                     ) { Text(if (documentsRestored) "Documents restored" else "Restore documents to a folder…") }
