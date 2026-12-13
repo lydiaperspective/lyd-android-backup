@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -56,7 +57,10 @@ private fun BackupHome() {
         }
     }
     var showLimits by remember { mutableStateOf(false) }
+    var showPasswordDialog by remember { mutableStateOf(false) }
     var showDestinationPicker by remember { mutableStateOf(false) }
+    var backupPassword by remember { mutableStateOf("") }
+    var passwordError by remember { mutableStateOf<String?>(null) }
     var selectedDestination by remember { mutableStateOf(BackupDestination.INTERNAL) }
     var status by remember { mutableStateOf("Choose categories, then create a backup archive.") }
     var working by remember { mutableStateOf(false) }
@@ -70,9 +74,10 @@ private fun BackupHome() {
             status = "Creating backup in ${selectedDestination.title}…"
             scope.launch {
                 val outcome = withContext(Dispatchers.IO) {
-                    runCatching { BackupExporter.export(context, uri, pendingCategories) }
+                    runCatching { BackupExporter.export(context, uri, pendingCategories, backupPassword.toCharArray()) }
                 }
                 working = false
+                backupPassword = ""
                 status = outcome.fold(
                     onSuccess = { "Backup archive created in ${selectedDestination.title}. See manifest.json for category results." },
                     onFailure = { "Backup failed: ${it.message ?: "Unknown error"}" }
@@ -87,7 +92,7 @@ private fun BackupHome() {
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
         if (results.values.all { it }) {
-            showDestinationPicker = true
+            showPasswordDialog = true
         } else {
             status = "Some required permissions were denied. Enable them in Android Settings to include those categories."
         }
@@ -105,7 +110,7 @@ private fun BackupHome() {
             ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
         }.toTypedArray()
         if (missing.isEmpty()) {
-            showDestinationPicker = true
+            showPasswordDialog = true
         } else {
             permissionLauncher.launch(missing)
         }
@@ -202,6 +207,40 @@ private fun BackupHome() {
                 }
             }
         }
+    }
+
+    if (showPasswordDialog) {
+        AlertDialog(
+            onDismissRequest = { showPasswordDialog = false; backupPassword = ""; passwordError = null },
+            title = { Text("Protect your backup") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Your archive will be encrypted with AES-256-GCM. Use a strong password and keep it somewhere safe; there is no password reset.")
+                    OutlinedTextField(
+                        value = backupPassword,
+                        onValueChange = { backupPassword = it; passwordError = null },
+                        label = { Text("Backup password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        isError = passwordError != null,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (passwordError != null) {
+                        Text(passwordError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text("At least 12 characters. You will need this password to decrypt the archive.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (backupPassword.length < 12) passwordError = "Use at least 12 characters."
+                    else { showPasswordDialog = false; showDestinationPicker = true }
+                }) { Text("Continue") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPasswordDialog = false; backupPassword = ""; passwordError = null }) { Text("Cancel") }
+            }
+        )
     }
 
     if (showDestinationPicker) {
