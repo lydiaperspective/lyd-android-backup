@@ -74,6 +74,7 @@ private fun BackupHome() {
     var archiveInspection by remember { mutableStateOf<ArchiveInspection?>(null) }
     var contactsRestored by remember { mutableStateOf(false) }
     var callLogsRestored by remember { mutableStateOf(false) }
+    var mediaRestored by remember { mutableStateOf(false) }
 
     val documentLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -130,6 +131,7 @@ private fun BackupHome() {
                     archiveInspection = it
                     contactsRestored = false
                     callLogsRestored = false
+                    mediaRestored = false
                     showRestorePreview = true
                     status = "Backup authenticated and verified."
                 },
@@ -196,6 +198,27 @@ private fun BackupHome() {
     ) { granted ->
         if (granted) restoreCallLogsNow()
         else status = "Call-log write permission was denied; no call history was restored."
+    }
+
+    fun restoreMediaNow() {
+        val inspected = archiveInspection ?: return
+        working = true
+        status = "Restoring photos, videos and audio…"
+        scope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching { BackupMediaRestorer.restore(context, inspected) }
+            }
+            working = false
+            outcome.fold(
+                onSuccess = {
+                    mediaRestored = true
+                    status = "Restored ${it.photosAndVideos} photos/videos and ${it.audio} audio files."
+                },
+                onFailure = {
+                    status = "Media restore stopped: ${it.message ?: "Unknown error"}. Items already restored remain in your library."
+                }
+            )
+        }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -311,7 +334,7 @@ private fun BackupHome() {
             if (showLimits) {
                 item {
                     Text("Android restrictions", style = MaterialTheme.typography.titleMedium)
-                    Text("RCS messages and other apps' private data are not available through general public APIs. SMS restoration requires the default SMS role. Encrypted backup verification, contact restore and call-log restore are supported. SMS restore needs the default SMS role; media restore is still pending.",
+                    Text("RCS messages and other apps' private data are not available through general public APIs. SMS restoration requires the default SMS role. Encrypted backup verification, contact, call-log and media restore are supported. SMS restore needs the default SMS role.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -391,6 +414,7 @@ private fun BackupHome() {
                     Text("SMS entries: ${inspected.sms.length()}")
                     Text("Photos/videos: ${inspected.mediaCounts["photos"] ?: 0}")
                     Text("Audio files: ${inspected.mediaCounts["audio"] ?: 0}")
+                    Text("Media restore creates new files in Pictures/Lyd Backup, Movies/Lyd Backup and Music/Lyd Backup. Existing files are not overwritten.")
                     Text("Restore actions add records; they do not remove or merge existing data. Restoring the same archive again can create duplicates.")
                     if (categories != null) {
                         Text("Category results: " + categories.keys().asSequence().joinToString { key ->
@@ -422,6 +446,10 @@ private fun BackupHome() {
                             }
                         }
                     ) { Text(if (callLogsRestored) "Call history restored" else "Restore call history") }
+                    TextButton(
+                        enabled = inspected.mediaCounts.values.sum() > 0 && !mediaRestored && !working,
+                        onClick = { restoreMediaNow() }
+                    ) { Text(if (mediaRestored) "Media restored" else "Restore photos, videos & audio") }
                 }
             },
             dismissButton = {
