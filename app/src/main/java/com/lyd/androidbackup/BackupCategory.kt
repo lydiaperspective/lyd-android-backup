@@ -9,7 +9,7 @@ data class BackupCategory(
 )
 
 enum class CategoryAvailability {
-    AVAILABLE, REQUIRES_PERMISSION, REQUIRES_DEFAULT_SMS_ROLE, LIMITED, UNSUPPORTED, PLANNED
+    AVAILABLE, REQUIRES_PERMISSION, REQUIRES_DEFAULT_SMS_ROLE, REQUIRES_FOLDER_SELECTION, LIMITED, UNSUPPORTED, PLANNED
 }
 
 val defaultCategories = listOf(
@@ -19,7 +19,7 @@ val defaultCategories = listOf(
     BackupCategory("rcs", "RCS messages", "Not exposed through a general public Android backup API", false, CategoryAvailability.UNSUPPORTED),
     BackupCategory("apps", "Installed applications", "Launcher-visible app inventory (no APK or app-data backup yet)", true, CategoryAvailability.LIMITED),
     BackupCategory("photos", "Photos and videos", "Images and videos accessible through Android media permissions", false, CategoryAvailability.REQUIRES_PERMISSION),
-    BackupCategory("documents", "Documents and downloads", "Back up files and subfolders from a folder you choose; restore into a folder you choose", false, CategoryAvailability.LIMITED),
+    BackupCategory("documents", "Documents and downloads", "Back up files and subfolders from a folder you choose; restore into a folder you choose", false, CategoryAvailability.REQUIRES_FOLDER_SELECTION),
     BackupCategory("audio", "Music and audio", "Audio files accessible through Android media permissions", false, CategoryAvailability.REQUIRES_PERMISSION),
     BackupCategory("settings", "Device settings", "Only settings exposed through public APIs", false, CategoryAvailability.LIMITED)
 )
