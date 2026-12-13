@@ -27,6 +27,7 @@ data class ArchiveInspection(
     val contacts: JSONArray,
     val callLogs: JSONArray,
     val sms: JSONArray,
+    val mms: JSONArray,
     val settings: JSONArray,
     val mediaCounts: Map<String, Int>
 ) {
@@ -80,12 +81,13 @@ object BackupArchiveReader {
                 val contacts = readArray(zip, "contacts.json")
                 val callLogs = readArray(zip, "call-logs.json")
                 val sms = readArray(zip, "sms.json")
+                val mms = readArray(zip, "mms.json")
                 val settings = readArray(zip, "device-settings.json")
                 val media = mapOf(
                     "photos" to readArray(zip, "photos-index.json").length(),
                     "audio" to readArray(zip, "audio-index.json").length()
                 )
-                return ArchiveInspection(decrypted, manifest, contacts, callLogs, sms, settings, media)
+                return ArchiveInspection(decrypted, manifest, contacts, callLogs, sms, mms, settings, media)
             }
         } catch (error: Exception) {
             decrypted.delete()
