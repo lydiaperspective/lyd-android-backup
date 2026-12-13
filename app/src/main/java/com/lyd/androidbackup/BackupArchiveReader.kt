@@ -147,6 +147,23 @@ object BackupArchiveReader {
                     throw IOException("The backup's declared uncompressed size exceeds the 10 GB safety limit.")
                 }
             }
+            if (!entry.isDirectory) {
+                var actualEntryBytes = 0L
+                zip.getInputStream(entry).use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        actualEntryBytes += read
+                        if (actualEntryBytes > MAX_ARCHIVE_BYTES) {
+                            throw IOException("An archive entry exceeds the 1 GB safety limit.")
+                        }
+                    }
+                }
+                if (entry.size >= 0 && actualEntryBytes != entry.size) {
+                    throw IOException("An archive entry has an inconsistent uncompressed size.")
+                }
+            }
         }
     }
 
