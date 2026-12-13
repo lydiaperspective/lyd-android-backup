@@ -102,11 +102,20 @@ private fun BackupHome() {
                 status = outcome.fold(
                     onSuccess = { "Backup archive created in ${selectedDestination.title}. See manifest.json for category results." },
                     onFailure = { "Backup failed: ${it.message ?: "Unknown error"}" }
-                )
+                )                if (smsRoleWasTemporary && "sms" in pendingCategories) {
+                    smsReturnLabel = SmsRoleCoordinator.previousDefaultLabel(context)
+                    showSmsReturnDialog = true
+                    pendingSmsAction = "none"
+                }
             }
         } else {
             backupPassword = ""
             status = "Backup cancelled."
+            if (smsRoleWasTemporary) {
+                smsReturnLabel = SmsRoleCoordinator.previousDefaultLabel(context)
+                showSmsReturnDialog = true
+                pendingSmsAction = "none"
+            }
         }
     }
 
@@ -560,7 +569,8 @@ private fun BackupHome() {
                     Text("Created: ${inspected.manifest.optLong("created_at_epoch_ms")}")
                     Text("Contacts: ${inspected.contacts.length()}")
                     Text("Call log entries: ${inspected.callLogs.length()}")
-                    Text("SMS entries: ${inspected.sms.length()}")
+                    Text("SMS text messages: ${inspected.sms.length()}")
+                    Text("MMS attachments and RCS messages are not included in this SMS restore yet.")
                     Text("Photos/videos: ${inspected.mediaCounts["photos"] ?: 0}")
                     Text("Audio files: ${inspected.mediaCounts["audio"] ?: 0}")
                     Text("Supported settings: ${inspected.settings.length()}")
@@ -600,7 +610,10 @@ private fun BackupHome() {
                     TextButton(
                         enabled = inspected.mediaCounts.values.sum() > 0 && !mediaRestored && !working,
                         onClick = { restoreMediaNow() }
-                    ) { Text(if (mediaRestored) "Media restored" else "Restore photos, videos & audio") }
+                    ) { Text(if (mediaRestored) "Media restored" else "Restore photos, videos & audio") }                    TextButton(
+                        enabled = inspected.sms.length() > 0 && !smsRestored && !working,
+                        onClick = { requestSmsRestore() }
+                    ) { Text(if (smsRestored) "SMS restored" else "Restore SMS text messages") }
                     TextButton(
                         enabled = inspected.settings.length() > 0 && !settingsRestored && !working,
                         onClick = {
@@ -625,6 +638,23 @@ private fun BackupHome() {
         )
     }
 
+    if (showSmsReturnDialog) {
+        AlertDialog(
+            onDismissRequest = { showSmsReturnDialog = false },
+            title = { Text("Return to your messaging app") },
+            text = {
+                Text("Lyd has finished its SMS maintenance task. Android does not let an ordinary app switch the default SMS app silently. Open Default apps and select ${smsReturnLabel ?: "your previous messaging app"} to return to your usual setup.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    smsReturnSettingsLauncher.launch(SmsRoleCoordinator.defaultAppsSettingsIntent())
+                }) { Text("Open Default apps") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSmsReturnDialog = false }) { Text("Later") }
+            }
+        )
+    }
     if (showPasswordDialog) {
         AlertDialog(
             onDismissRequest = { showPasswordDialog = false; backupPassword = ""; passwordError = null },
