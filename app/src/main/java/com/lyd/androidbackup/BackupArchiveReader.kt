@@ -597,6 +597,7 @@ object BackupDocumentRestorer {
         if (!root.isDirectory || !root.canWrite()) throw SecurityException("The selected destination folder is not writable.")
         var restored = 0
         var totalBytes = 0L
+        if (entries.length() > 100_000) throw IOException("The archive contains more than 100,000 documents.")
         ZipFile(archive).use { zip ->
             for (index in 0 until entries.length()) {
                 val item = entries.optJSONObject(index) ?: continue
@@ -608,7 +609,7 @@ object BackupDocumentRestorer {
                 if (source.size < 0 || source.size > MAX_DOCUMENT_BYTES) throw IOException("A document exceeds the 1 GB restore limit.")
                 val relative = item.optString("relative_path").replace('\\', '/')
                 val segments = relative.split('/').filter { it.isNotBlank() && it != "." && it != ".." }
-                if (segments.isEmpty() || segments.size != relative.split('/').size) throw IOException("A document path is invalid.")
+                if (segments.isEmpty() || segments.size > 33 || segments.size != relative.split('/').size) throw IOException("A document path is invalid or nested too deeply.")
                 var parent = root
                 for (segment in segments.dropLast(1)) {
                     val safeSegment = segment.filter { it.isLetterOrDigit() || it in " ._()-" }.take(120).ifBlank { "Folder" }
