@@ -267,10 +267,13 @@ object BackupMediaRestorer {
             if (!archivePath.startsWith("media/") || archivePath.contains("..") || archivePath.startsWith("/")) {
                 continue
             }
-            val source = zip.getEntry(archivePath) ?: continue
-            if (source.size > MAX_MEDIA_ITEM_BYTES) throw IOException("A media item exceeds the 1 GB restore limit.")
             val isAudio = indexName == "audio-index.json"
             val isVideo = archivePath.startsWith("media/videos/")
+            val isPhoto = archivePath.startsWith("media/photos/")
+            if ((isAudio && !archivePath.startsWith("media/audio/")) ||
+                (!isAudio && !isPhoto && !isVideo)) continue
+            val source = zip.getEntry(archivePath) ?: continue
+            if (source.size > MAX_MEDIA_ITEM_BYTES) throw IOException("A media item exceeds the 1 GB restore limit.")
             val collection = when {
                 isAudio -> MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
                 isVideo -> MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -285,6 +288,14 @@ object BackupMediaRestorer {
                 isVideo -> "Movies/Lyd Backup"
                 else -> "Pictures/Lyd Backup"
             }
+            val alreadyPresent = context.contentResolver.query(
+                collection,
+                arrayOf(MediaStore.MediaColumns._ID),
+                "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH}=?",
+                arrayOf(displayName, "$folder/"),
+                null
+            )?.use { it.moveToFirst() } ?: false
+            if (alreadyPresent) continue
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
                 put(MediaStore.MediaColumns.MIME_TYPE, mime)
