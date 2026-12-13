@@ -33,6 +33,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private fun Boolean?.orFalse(): Boolean = this ?: false
+
 private enum class BackupDestination(val title: String, val detail: String) {
     INTERNAL("Internal storage", "Save in a folder on this phone"),
     USB("USB-C storage", "Choose an attached USB drive"),
@@ -657,6 +659,10 @@ private fun BackupHome() {
                     Text("Contacts: ${inspected.contacts.length()}")
                     Text("Call log entries: ${inspected.callLogs.length()}")
                     Text("Calendar events: ${inspected.calendarEvents.length()} (includes available attendees and reminders)")
+                    val userAppCount = (0 until inspected.apps.length()).count { !inspected.apps.optJSONObject(it)?.optBoolean("system_app", false).orFalse() }
+                    val systemAppCount = inspected.apps.length() - userAppCount
+                    Text("Installed apps: $userAppCount user apps, $systemAppCount system apps")
+                    Text("App inventory is a reinstall reference only; Android does not allow this app to silently reinstall other apps or restore their private data.")
                     Text("SMS text messages: ${inspected.sms.length()}")
                     Text("MMS messages: ${inspected.mms.length()}")
                     Text("Retained incoming MMS payloads: ${inspected.pendingMms.length()} (restored privately; not shown in the messaging inbox)")
