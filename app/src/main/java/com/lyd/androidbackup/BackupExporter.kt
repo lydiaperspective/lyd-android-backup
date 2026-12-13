@@ -288,7 +288,7 @@ object BackupExporter {
     private fun exportMms(context: Context, zip: ZipOutputStream): JSONArray {
         val resolver = context.contentResolver
         val result = JSONArray()
-        val projection = arrayOf("_id", "date", "msg_box", "sub", "ct", "m_size", "date_sent", "read")
+        val projection = arrayOf("_id", "date", "msg_box", "sub", "ct", "m_size", "date_sent", "read", "m_type")
         resolver.query(Telephony.Mms.CONTENT_URI, projection, null, null, "date ASC")?.use { messages ->
             while (messages.moveToNext()) {
                 val messageId = messages.getLong(0)
@@ -300,6 +300,7 @@ object BackupExporter {
                     .put("size_bytes", messages.getLong(5))
                     .put("date_sent_epoch_seconds", messages.getLong(6))
                     .put("read", messages.getInt(7) != 0)
+                    .put("message_type", messages.getInt(8))
                     .put("addresses", JSONArray())
                     .put("parts", JSONArray())
 
