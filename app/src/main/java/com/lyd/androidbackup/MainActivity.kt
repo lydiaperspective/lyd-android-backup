@@ -762,6 +762,21 @@ private fun BackupHome() {
                             appInventoryLauncher.launch("Lyd-backup-report.csv")
                         }
                     ) { Text("Export backup report (CSV)") }
+                    TextButton(
+                        enabled = restoreReportRows.isNotEmpty() && !working,
+                        onClick = {
+                            val rows = buildString {
+                                appendLine("Timestamp,Category,Result,Details")
+                                for (row in restoreReportRows) {
+                                    appendLine(row.joinToString(",") { value ->
+                                        "\"" + value.replace("\"", "\"\"") + "\""
+                                    })
+                                }
+                            }
+                            pendingCsvData = rows
+                            appInventoryLauncher.launch("Lyd-restore-report.csv")
+                        }
+                    ) { Text("Export restore session report (CSV) · " + restoreReportRows.size + " entries") }
                     Text("Contacts: ${inspected.contacts.length()}")
                     Text("Call log entries: ${inspected.callLogs.length()}")
                     Text("Calendar events: ${inspected.calendarEvents.length()} (includes available attendees and reminders)")
