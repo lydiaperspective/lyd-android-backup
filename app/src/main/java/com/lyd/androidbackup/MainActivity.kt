@@ -262,14 +262,15 @@ private fun BackupHome() {
                 runCatching {
                     val smsCount = BackupSmsRestorer.restore(context, inspected.sms)
                     val mmsCount = BackupMmsRestorer.restore(context, inspected.mms, inspected.decryptedFile)
-                    smsCount to mmsCount
+                    val pendingMmsCount = BackupPendingMmsRestorer.restore(context, inspected.pendingMms, inspected.decryptedFile)
+                    Triple(smsCount, mmsCount, pendingMmsCount)
                 }
             }
             working = false
             outcome.fold(
                 onSuccess = {
                     smsRestored = true
-                    status = "Restored ${it.first} SMS text messages and ${it.second} MMS messages. RCS is not included."
+                    status = "Restored ${it.first} SMS text messages, ${it.second} MMS messages and preserved ${it.third} incoming MMS payloads privately. RCS is not included."
                 },
                 onFailure = {
                     status = "SMS restore failed: ${it.message ?: "Unknown error"}"
@@ -581,6 +582,7 @@ private fun BackupHome() {
                     Text("Call log entries: ${inspected.callLogs.length()}")
                     Text("SMS text messages: ${inspected.sms.length()}")
                     Text("MMS messages: ${inspected.mms.length()}")
+                    Text("Retained incoming MMS payloads: ${inspected.pendingMms.length()} (restored privately; not shown in the messaging inbox)")
                     Text("RCS messages are not accessible through the general Android backup APIs.")
                     Text("Photos/videos: ${inspected.mediaCounts["photos"] ?: 0}")
                     Text("Audio files: ${inspected.mediaCounts["audio"] ?: 0}")
@@ -623,9 +625,9 @@ private fun BackupHome() {
                         onClick = { restoreMediaNow() }
                     ) { Text(if (mediaRestored) "Media restored" else "Restore photos, videos & audio") }
                     TextButton(
-                        enabled = (inspected.sms.length() + inspected.mms.length()) > 0 && !smsRestored && !working,
+                        enabled = (inspected.sms.length() + inspected.mms.length() + inspected.pendingMms.length()) > 0 && !smsRestored && !working,
                         onClick = { requestSmsRestore() }
-                    ) { Text(if (smsRestored) "SMS restored" else "Restore SMS & MMS messages") }
+                    ) { Text(if (smsRestored) "Messaging restored" else "Restore SMS, MMS & retained payloads") }
                     TextButton(
                         enabled = inspected.settings.length() > 0 && !settingsRestored && !working,
                         onClick = {
