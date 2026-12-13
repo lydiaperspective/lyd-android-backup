@@ -442,8 +442,24 @@ object BackupMmsRestorer {
                 )?.use { it.moveToFirst() } ?: false
                 if (duplicate) continue
 
+                val addresses = message.optJSONArray("addresses") ?: JSONArray()
+                val participants = linkedSetOf<String>()
+                for (addressIndex in 0 until addresses.length()) {
+                    val address = addresses.optJSONObject(addressIndex)?.optString("address")
+                    if (!address.isNullOrBlank() && address != "null" && address != "insert-address-token") {
+                        participants.add(address)
+                    }
+                }
+                val threadId = if (participants.isNotEmpty()) {
+                    Telephony.Threads.getOrCreateThreadId(context, participants)
+                } else {
+                    Telephony.Threads.getOrCreateThreadId(context, "unknown")
+                }
+
                 val values = ContentValues().apply {
                     put("msg_box", box)
+                    put("thread_id", threadId)
+                    put("m_type", message.optInt("message_type", 0))
                     put("date", dateSeconds)
                     put("date_sent", message.optLong("date_sent_epoch_seconds", dateSeconds))
                     put("read", if (message.optBoolean("read", false)) 1 else 0)
@@ -456,7 +472,6 @@ object BackupMmsRestorer {
                     ?: throw IOException("Android did not accept MMS record ${index + 1}.")
                 try {
                     val messageId = android.content.ContentUris.parseId(messageUri)
-                    val addresses = message.optJSONArray("addresses") ?: JSONArray()
                     for (i in 0 until addresses.length()) {
                         val address = addresses.optJSONObject(i) ?: continue
                         val value = address.optString("address").takeIf { it.isNotBlank() && it != "null" } ?: continue
