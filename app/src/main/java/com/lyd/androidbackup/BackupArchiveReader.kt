@@ -6,6 +6,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.ContactsContract
 import android.provider.CallLog
+import android.provider.CalendarContract
 import android.provider.MediaStore
 import android.provider.Telephony
 import android.provider.Settings
@@ -26,6 +27,7 @@ data class ArchiveInspection(
     val manifest: JSONObject,
     val contacts: JSONArray,
     val callLogs: JSONArray,
+    val calendarEvents: JSONArray,
     val sms: JSONArray,
     val mms: JSONArray,
     val pendingMms: JSONArray,
@@ -82,6 +84,7 @@ object BackupArchiveReader {
                 }
                 val contacts = readArray(zip, "contacts.json")
                 val callLogs = readArray(zip, "call-logs.json")
+                val calendarEvents = readArray(zip, "calendar-events.json")
                 val sms = readArray(zip, "sms.json")
                 val mms = readArray(zip, "mms.json")
                 val pendingMms = readArray(zip, "pending-mms.json")
@@ -91,7 +94,7 @@ object BackupArchiveReader {
                     "photos" to readArray(zip, "photos-index.json").length(),
                     "audio" to readArray(zip, "audio-index.json").length()
                 )
-                return ArchiveInspection(decrypted, manifest, contacts, callLogs, sms, mms, pendingMms, documents, settings, media)
+                return ArchiveInspection(decrypted, manifest, contacts, callLogs, calendarEvents, sms, mms, pendingMms, documents, settings, media)
             }
         } catch (error: Exception) {
             decrypted.delete()
@@ -666,6 +669,112 @@ object BackupPendingMmsRestorer {
 }
 
 
+
+
+/** Restores events into a writable calendar available on the destination device. */
+object BackupCalendarRestorer {
+    fun restore(context: Context, entries: JSONArray): Int {
+        val resolver = context.contentResolver
+        val calendars = mutableListOf<JSONObject>()
+        resolver.query(
+            CalendarContract.Calendars.CONTENT_URI,
+            arrayOf(
+                CalendarContract.Calendars._ID,
+                CalendarContract.Calendars.ACCOUNT_NAME,
+                CalendarContract.Calendars.ACCOUNT_TYPE,
+                CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
+                CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL
+            ),
+            "${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL}>=?",
+            arrayOf(CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR.toString()),
+            null
+        )?.use { cursor ->
+            while (cursor.moveToNext()) calendars += JSONObject()
+                .put("id", cursor.getLong(0))
+                .put("account_name", cursor.getString(1))
+                .put("account_type", cursor.getString(2))
+                .put("display_name", cursor.getString(3))
+        }
+        if (calendars.isEmpty() && entries.length() > 0) {
+            throw IOException("No writable calendar is available. Add or enable a calendar that allows event creation, then try again.")
+        }
+        var restored = 0
+        for (index in 0 until entries.length()) {
+            val event = entries.optJSONObject(index) ?: continue
+            val sourceCalendar = event.optJSONObject("calendar") ?: JSONObject()
+            val targetCalendar = calendars.firstOrNull {
+                it.optString("account_name") == sourceCalendar.optString("account_name") &&
+                    it.optString("account_type") == sourceCalendar.optString("account_type") &&
+                    it.optString("display_name") == sourceCalendar.optString("display_name")
+            } ?: calendars.first()
+            val calendarId = targetCalendar.getLong("id")
+            val start = event.optLong("dtstart", 0L)
+            if (start <= 0L) continue
+            val title = event.optString("title").takeIf { it != "null" } ?: ""
+            val duplicate = resolver.query(
+                CalendarContract.Events.CONTENT_URI,
+                arrayOf(CalendarContract.Events._ID),
+                "${CalendarContract.Events.CALENDAR_ID}=? AND ${CalendarContract.Events.DTSTART}=? AND ${CalendarContract.Events.TITLE}=?",
+                arrayOf(calendarId.toString(), start.toString(), title), null
+            )?.use { it.moveToFirst() } ?: false
+            if (duplicate) continue
+            val values = ContentValues().apply {
+                put(CalendarContract.Events.CALENDAR_ID, calendarId)
+                put(CalendarContract.Events.TITLE, title)
+                event.optString("description").takeIf { it != "null" }?.let { put(CalendarContract.Events.DESCRIPTION, it) }
+                put(CalendarContract.Events.DTSTART, start)
+                if (!event.isNull("dtend")) put(CalendarContract.Events.DTEND, event.optLong("dtend"))
+                event.optString("event_timezone").takeIf { it.isNotBlank() && it != "null" }?.let { put(CalendarContract.Events.EVENT_TIMEZONE, it) }
+                event.optString("event_end_timezone").takeIf { it.isNotBlank() && it != "null" }?.let { put(CalendarContract.Events.EVENT_END_TIMEZONE, it) }
+                put(CalendarContract.Events.ALL_DAY, if (event.optBoolean("all_day")) 1 else 0)
+                event.optString("event_location").takeIf { it != "null" }?.let { put(CalendarContract.Events.EVENT_LOCATION, it) }
+                put(CalendarContract.Events.STATUS, event.optInt("status", CalendarContract.Events.STATUS_CONFIRMED))
+                put(CalendarContract.Events.AVAILABILITY, event.optInt("availability", CalendarContract.Events.AVAILABILITY_BUSY))
+                put(CalendarContract.Events.ACCESS_LEVEL, event.optInt("access_level", CalendarContract.Events.ACCESS_DEFAULT))
+                event.optString("rrule").takeIf { it.isNotBlank() && it != "null" }?.let { put(CalendarContract.Events.RRULE, it) }
+                event.optString("rdate").takeIf { it.isNotBlank() && it != "null" }?.let { put(CalendarContract.Events.RDATE, it) }
+                event.optString("exdate").takeIf { it.isNotBlank() && it != "null" }?.let { put(CalendarContract.Events.EXDATE, it) }
+                event.optString("duration").takeIf { it.isNotBlank() && it != "null" }?.let { put(CalendarContract.Events.DURATION, it) }
+                event.optString("organizer").takeIf { it.isNotBlank() && it != "null" }?.let { put(CalendarContract.Events.ORGANIZER, it) }
+                if (!event.isNull("event_color")) put(CalendarContract.Events.EVENT_COLOR, event.optInt("event_color"))
+            }
+            val eventUri = resolver.insert(CalendarContract.Events.CONTENT_URI, values)
+                ?: throw IOException("Android did not accept calendar event ${index + 1}.")
+            try {
+                val eventId = android.content.ContentUris.parseId(eventUri)
+                val attendees = event.optJSONArray("attendees") ?: JSONArray()
+                for (i in 0 until attendees.length()) {
+                    val attendee = attendees.optJSONObject(i) ?: continue
+                    val email = attendee.optString("email").takeIf { it.isNotBlank() && it != "null" } ?: continue
+                    val attendeeValues = ContentValues().apply {
+                        put(CalendarContract.Attendees.EVENT_ID, eventId)
+                        put(CalendarContract.Attendees.ATTENDEE_EMAIL, email)
+                        attendee.optString("name").takeIf { it != "null" }?.let { put(CalendarContract.Attendees.ATTENDEE_NAME, it) }
+                        put(CalendarContract.Attendees.ATTENDEE_RELATIONSHIP, attendee.optInt("relationship", CalendarContract.Attendees.RELATIONSHIP_NONE))
+                        put(CalendarContract.Attendees.ATTENDEE_TYPE, attendee.optInt("type", CalendarContract.Attendees.TYPE_NONE))
+                        put(CalendarContract.Attendees.ATTENDEE_STATUS, attendee.optInt("status", CalendarContract.Attendees.ATTENDEE_STATUS_NONE))
+                    }
+                    resolver.insert(CalendarContract.Attendees.CONTENT_URI, attendeeValues)
+                }
+                val reminders = event.optJSONArray("reminders") ?: JSONArray()
+                for (i in 0 until reminders.length()) {
+                    val reminder = reminders.optJSONObject(i) ?: continue
+                    val reminderValues = ContentValues().apply {
+                        put(CalendarContract.Reminders.EVENT_ID, eventId)
+                        put(CalendarContract.Reminders.MINUTES, reminder.optInt("minutes", 10).coerceAtLeast(0))
+                        put(CalendarContract.Reminders.METHOD, reminder.optInt("method", CalendarContract.Reminders.METHOD_ALERT))
+                    }
+                    resolver.insert(CalendarContract.Reminders.CONTENT_URI, reminderValues)
+                }
+                restored++
+            } catch (error: Exception) {
+                resolver.delete(eventUri, null, null)
+                throw error
+            }
+        }
+        return restored
+    }
+}
 
 /** Restores archived user documents beneath a folder explicitly chosen in the SAF picker. */
 object BackupDocumentRestorer {
