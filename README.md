@@ -17,6 +17,7 @@ A native Kotlin/Jetpack Compose Android backup utility for user-accessible devic
 - Photos and videos copied into the encrypted archive through MediaStore, subject to Android media permissions and Android's limited-photo selection mode.
 - Audio files copied into the encrypted archive through MediaStore, subject to Android media permissions.
 - Launcher-visible installed-app inventory (package, version and label; no APK extraction).
+- Allowlisted system settings export and restore for font scale, brightness, rotation, screen timeout, time format and selected sound/haptic preferences. Restore requires the user to grant Android's special Modify System Settings access.
 - Per-category error reporting inside the archive manifest.
 - Archive verification: decrypts into private cache storage, checks the AES-GCM authentication tag, validates the format/version and reads the manifest and data indexes before enabling restore.
 - Contacts restore with a preview and explicit user confirmation; requires Contacts write permission.
