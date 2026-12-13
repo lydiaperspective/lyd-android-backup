@@ -772,6 +772,31 @@ private fun BackupHome() {
                         }
                     ) { Text("Export app reinstall checklist (CSV)") }
                     TextButton(
+                        enabled = inspected.contacts.length() > 0 && !working,
+                        onClick = {
+                            val rows = buildString {
+                                appendLine("Display name,Phone numbers,Email addresses")
+                                for (index in 0 until inspected.contacts.length()) {
+                                    val contact = inspected.contacts.optJSONObject(index) ?: continue
+                                    val phones = contact.optJSONArray("phones") ?: JSONArray()
+                                    val emails = contact.optJSONArray("emails") ?: JSONArray()
+                                    val phoneValues = (0 until phones.length()).mapNotNull { phones.optJSONObject(it)?.optString("number")?.takeIf { value -> value.isNotBlank() && value != "null" } }
+                                    val emailValues = (0 until emails.length()).mapNotNull { emails.optJSONObject(it)?.optString("address")?.takeIf { value -> value.isNotBlank() && value != "null" } }
+                                    val fields = listOf(
+                                        contact.optString("display_name").takeUnless { it == "null" }.orEmpty(),
+                                        phoneValues.joinToString("; "),
+                                        emailValues.joinToString("; ")
+                                    )
+                                    appendLine(fields.joinToString(",") { value ->
+                                        "\"" + value.replace("\"", "\"\"") + "\""
+                                    })
+                                }
+                            }
+                            pendingCsvData = rows
+                            appInventoryLauncher.launch("Lyd-contacts.csv")
+                        }
+                    ) { Text("Export contacts (CSV)") }
+                    TextButton(
                         enabled = inspected.contacts.length() > 0 && !contactsRestored && !working,
                         onClick = {
                             if (ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
