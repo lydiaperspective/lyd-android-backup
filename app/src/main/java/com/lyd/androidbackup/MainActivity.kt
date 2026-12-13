@@ -102,7 +102,8 @@ private fun BackupHome() {
                 status = outcome.fold(
                     onSuccess = { "Backup archive created in ${selectedDestination.title}. See manifest.json for category results." },
                     onFailure = { "Backup failed: ${it.message ?: "Unknown error"}" }
-                )                if (smsRoleWasTemporary && "sms" in pendingCategories) {
+                )
+                if (smsRoleWasTemporary && "sms" in pendingCategories) {
                     smsReturnLabel = SmsRoleCoordinator.previousDefaultLabel(context)
                     showSmsReturnDialog = true
                     pendingSmsAction = "none"
@@ -657,7 +658,7 @@ private fun BackupHome() {
     }
     if (showPasswordDialog) {
         AlertDialog(
-            onDismissRequest = { showPasswordDialog = false; backupPassword = ""; passwordError = null },
+            onDismissRequest = { showPasswordDialog = false; backupPassword = ""; passwordError = null; if (smsRoleWasTemporary) { smsReturnLabel = SmsRoleCoordinator.previousDefaultLabel(context); showSmsReturnDialog = true; pendingSmsAction = "none" } },
             title = { Text("Protect your backup") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
