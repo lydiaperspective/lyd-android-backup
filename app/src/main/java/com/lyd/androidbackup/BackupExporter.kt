@@ -89,6 +89,19 @@ object BackupExporter {
                         report.put("mms", JSONObject().put("status", "error").put("detail", e.message ?: e.javaClass.simpleName))
                     }
                 }
+
+                if ("sms" in selected) {
+                    try {
+                        val pending = exportPendingMms(context, zip)
+                        addJson("pending-mms.json", pending)
+                        report.put("pending_mms", JSONObject()
+                            .put("status", "success")
+                            .put("records", pending.length())
+                            .put("detail", "Raw incoming MMS payloads are preserved for later recovery; they are not decoded into the messaging inbox."))
+                    } catch (e: Exception) {
+                        report.put("pending_mms", JSONObject().put("status", "error").put("detail", e.message ?: e.javaClass.simpleName))
+                    }
+                }
                 runCategory("apps", "installed-apps.json") { exportApps(context) }
                 runCategory("settings", "device-settings.json") { exportSettings(context) }
 
@@ -350,6 +363,44 @@ object BackupExporter {
                 }
                 result.put(item)
             }
+        }
+        return result
+    }
+
+
+    /**
+     * Preserves raw WAP Push payloads retained by the temporary SMS-role receiver.
+     * The payloads are not decoded or inserted into Android's MMS provider.
+     */
+    private fun exportPendingMms(context: Context, zip: ZipOutputStream): JSONArray {
+        val result = JSONArray()
+        val directory = java.io.File(context.filesDir, "pending-mms")
+        if (!directory.exists()) return result
+        val files = directory.listFiles()?.filter { it.isFile && it.extension == "pdu" }?.sortedBy { it.name }
+            ?: return result
+        for ((index, file) in files.withIndex()) {
+            val archivePath = "pending-mms/payload-$index.pdu"
+            zip.putNextEntry(ZipEntry(archivePath))
+            try {
+                file.inputStream().use { input ->
+                    val buffer = ByteArray(32 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > 32L * 1024 * 1024) throw IllegalStateException("A retained incoming MMS payload exceeds 32 MB.")
+                        zip.write(buffer, 0, count)
+                    }
+                }
+            } finally {
+                zip.closeEntry()
+            }
+            result.put(JSONObject()
+                .put("archive_path", archivePath)
+                .put("original_name", file.name)
+                .put("size_bytes", file.length())
+                .put("last_modified_epoch_ms", file.lastModified()))
         }
         return result
     }
