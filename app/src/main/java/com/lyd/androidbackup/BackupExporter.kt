@@ -103,6 +103,7 @@ object BackupExporter {
                         report.put("pending_mms", JSONObject().put("status", "error").put("detail", e.message ?: e.javaClass.simpleName))
                     }
                 }
+                runCategory("calendar", "calendar-events.json") { exportCalendarEvents(context) }
                 runCategory("apps", "installed-apps.json") { exportApps(context) }
                 runCategory("settings", "device-settings.json") { exportSettings(context) }
 
@@ -201,6 +202,115 @@ object BackupExporter {
             }
             }
         }
+    }
+
+
+    /** Exports calendar events with their attendees and reminder rules. */
+    private fun exportCalendarEvents(context: Context): JSONArray {
+        val resolver = context.contentResolver
+        val result = JSONArray()
+        val calendars = mutableMapOf<Long, JSONObject>()
+        resolver.query(
+            android.provider.CalendarContract.Calendars.CONTENT_URI,
+            arrayOf(
+                android.provider.CalendarContract.Calendars._ID,
+                android.provider.CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
+                android.provider.CalendarContract.Calendars.ACCOUNT_NAME,
+                android.provider.CalendarContract.Calendars.ACCOUNT_TYPE
+            ),
+            null, null, null
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                calendars[cursor.getLong(0)] = JSONObject()
+                    .put("display_name", cursor.getString(1))
+                    .put("account_name", cursor.getString(2))
+                    .put("account_type", cursor.getString(3))
+            }
+        }
+        val eventColumns = arrayOf(
+            android.provider.CalendarContract.Events._ID,
+            android.provider.CalendarContract.Events.CALENDAR_ID,
+            android.provider.CalendarContract.Events.TITLE,
+            android.provider.CalendarContract.Events.DESCRIPTION,
+            android.provider.CalendarContract.Events.DTSTART,
+            android.provider.CalendarContract.Events.DTEND,
+            android.provider.CalendarContract.Events.EVENT_TIMEZONE,
+            android.provider.CalendarContract.Events.EVENT_END_TIMEZONE,
+            android.provider.CalendarContract.Events.ALL_DAY,
+            android.provider.CalendarContract.Events.EVENT_LOCATION,
+            android.provider.CalendarContract.Events.STATUS,
+            android.provider.CalendarContract.Events.AVAILABILITY,
+            android.provider.CalendarContract.Events.ACCESS_LEVEL,
+            android.provider.CalendarContract.Events.RRULE,
+            android.provider.CalendarContract.Events.RDATE,
+            android.provider.CalendarContract.Events.EXDATE,
+            android.provider.CalendarContract.Events.DURATION,
+            android.provider.CalendarContract.Events.ORGANIZER,
+            android.provider.CalendarContract.Events.EVENT_COLOR
+        )
+        resolver.query(android.provider.CalendarContract.Events.CONTENT_URI, eventColumns, null, null,
+            "${android.provider.CalendarContract.Events.DTSTART} ASC")?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val eventId = cursor.getLong(0)
+                val calendarId = cursor.getLong(1)
+                val event = JSONObject()
+                    .put("calendar", calendars[calendarId] ?: JSONObject())
+                    .put("title", cursor.getString(2))
+                    .put("description", cursor.getString(3))
+                    .put("dtstart", cursor.getLong(4))
+                    .put("dtend", if (cursor.isNull(5)) JSONObject.NULL else cursor.getLong(5))
+                    .put("event_timezone", cursor.getString(6))
+                    .put("event_end_timezone", cursor.getString(7))
+                    .put("all_day", cursor.getInt(8) != 0)
+                    .put("event_location", cursor.getString(9))
+                    .put("status", cursor.getInt(10))
+                    .put("availability", cursor.getInt(11))
+                    .put("access_level", cursor.getInt(12))
+                    .put("rrule", cursor.getString(13))
+                    .put("rdate", cursor.getString(14))
+                    .put("exdate", cursor.getString(15))
+                    .put("duration", cursor.getString(16))
+                    .put("organizer", cursor.getString(17))
+                    .put("event_color", if (cursor.isNull(18)) JSONObject.NULL else cursor.getInt(18))
+                    .put("attendees", JSONArray())
+                    .put("reminders", JSONArray())
+                resolver.query(
+                    android.provider.CalendarContract.Attendees.CONTENT_URI,
+                    arrayOf(
+                        android.provider.CalendarContract.Attendees.ATTENDEE_NAME,
+                        android.provider.CalendarContract.Attendees.ATTENDEE_EMAIL,
+                        android.provider.CalendarContract.Attendees.ATTENDEE_RELATIONSHIP,
+                        android.provider.CalendarContract.Attendees.ATTENDEE_TYPE,
+                        android.provider.CalendarContract.Attendees.ATTENDEE_STATUS
+                    ),
+                    "${android.provider.CalendarContract.Attendees.EVENT_ID}=?",
+                    arrayOf(eventId.toString()), null
+                )?.use { attendees ->
+                    while (attendees.moveToNext()) {
+                        event.getJSONArray("attendees").put(JSONObject()
+                            .put("name", attendees.getString(0))
+                            .put("email", attendees.getString(1))
+                            .put("relationship", attendees.getInt(2))
+                            .put("type", attendees.getInt(3))
+                            .put("status", attendees.getInt(4)))
+                    }
+                }
+                resolver.query(
+                    android.provider.CalendarContract.Reminders.CONTENT_URI,
+                    arrayOf(android.provider.CalendarContract.Reminders.MINUTES, android.provider.CalendarContract.Reminders.METHOD),
+                    "${android.provider.CalendarContract.Reminders.EVENT_ID}=?",
+                    arrayOf(eventId.toString()), null
+                )?.use { reminders ->
+                    while (reminders.moveToNext()) {
+                        event.getJSONArray("reminders").put(JSONObject()
+                            .put("minutes", reminders.getInt(0))
+                            .put("method", reminders.getInt(1)))
+                    }
+                }
+                result.put(event)
+            }
+        }
+        return result
     }
 
     private fun exportContacts(context: Context, zip: ZipOutputStream): JSONArray {
