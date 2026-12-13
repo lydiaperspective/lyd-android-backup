@@ -15,7 +15,7 @@ enum class CategoryAvailability {
 val defaultCategories = listOf(
     BackupCategory("contacts", "Contacts", "Names, phone numbers, email addresses", true, CategoryAvailability.REQUIRES_PERMISSION),
     BackupCategory("call_logs", "Call logs", "Call history, timestamps and durations", true, CategoryAvailability.REQUIRES_PERMISSION),
-    BackupCategory("sms", "SMS messages", "SMS/MMS export; restoration needs the default SMS role", true, CategoryAvailability.REQUIRES_PERMISSION),
+    BackupCategory("sms", "SMS messages", "Export may require restricted SMS access; restore requires the default SMS role", true, CategoryAvailability.REQUIRES_DEFAULT_SMS_ROLE),
     BackupCategory("rcs", "RCS messages", "Not exposed through a general public Android backup API", false, CategoryAvailability.UNSUPPORTED),
     BackupCategory("apps", "Installed applications", "Launcher-visible app inventory (no APK or app-data backup yet)", true, CategoryAvailability.LIMITED),
     BackupCategory("photos", "Photos and videos", "Images and videos accessible through Android media permissions", false, CategoryAvailability.REQUIRES_PERMISSION),
