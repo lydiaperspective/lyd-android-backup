@@ -40,6 +40,7 @@ class SmsDeliverReceiver : BroadcastReceiver() {
                 put(Telephony.Sms.THREAD_ID, threadId)
             }
             context.contentResolver.insert(Telephony.Sms.Inbox.CONTENT_URI, values)
+            notifyUser(context, "New text message", "A message from $address arrived while Lyd handled SMS maintenance.")
         } catch (error: Exception) {
             Log.e("LydSms", "Could not store incoming SMS", error)
         }
@@ -59,7 +60,26 @@ class MmsDeliverReceiver : BroadcastReceiver() {
             val destination = java.io.File(directory, "mms-${System.currentTimeMillis()}.pdu")
             destination.writeBytes(payload)
         }.onFailure { Log.e("LydSms", "Could not retain incoming MMS payload", it) }
+        notifyUser(context, "MMS received", "The MMS payload was retained by Lyd, but MMS display and system-inbox import are not implemented yet.")
     }
+}
+
+private fun notifyUser(context: Context, title: String, message: String) {
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    val channelId = "sms-maintenance"
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        manager.createNotificationChannel(
+            NotificationChannel(channelId, "SMS maintenance messages", NotificationManager.IMPORTANCE_DEFAULT)
+        )
+    }
+    val notification = android.app.Notification.Builder(context, channelId)
+        .setSmallIcon(android.R.drawable.sym_action_chat)
+        .setContentTitle(title)
+        .setContentText(message)
+        .setAutoCancel(true)
+        .build()
+    runCatching { manager.notify(System.currentTimeMillis().toInt(), notification) }
+        .onFailure { Log.w("LydSms", "Could not show SMS notification", it) }
 }
 
 class SmsRespondService : Service() {
