@@ -1017,6 +1017,37 @@ private fun BackupHome() {
                         onClick = { restoreDocumentsTreeLauncher.launch(null) }
                     ) { Text(if (documentsRestored) "Documents restored" else "Restore documents to a folder…") }
                     TextButton(
+                        enabled = inspected.settings.length() > 0 && !working,
+                        onClick = {
+                            val rows = buildString {
+                                appendLine("Setting,Android setting key,Stored value")
+                                for (index in 0 until inspected.settings.length()) {
+                                    val setting = inspected.settings.optJSONObject(index) ?: continue
+                                    val key = setting.optString("key")
+                                    val label = when (key) {
+                                        Settings.System.FONT_SCALE -> "Font scale"
+                                        Settings.System.SCREEN_BRIGHTNESS -> "Screen brightness"
+                                        Settings.System.SCREEN_BRIGHTNESS_MODE -> "Automatic brightness mode"
+                                        Settings.System.SCREEN_OFF_TIMEOUT -> "Screen timeout"
+                                        Settings.System.ACCELEROMETER_ROTATION -> "Auto-rotate"
+                                        Settings.System.TIME_12_24 -> "12/24-hour time format"
+                                        Settings.System.DATE_FORMAT -> "Date format"
+                                        Settings.System.SOUND_EFFECTS_ENABLED -> "Touch sounds"
+                                        Settings.System.HAPTIC_FEEDBACK_ENABLED -> "Haptic feedback"
+                                        Settings.System.VIBRATE_WHEN_RINGING -> "Vibrate when ringing"
+                                        else -> key
+                                    }
+                                    val fields = listOf(label, key, setting.optString("value").takeUnless { it == "null" }.orEmpty())
+                                    appendLine(fields.joinToString(",") { value ->
+                                        "\"" + value.replace("\"", "\"\"") + "\""
+                                    })
+                                }
+                            }
+                            pendingCsvData = rows
+                            appInventoryLauncher.launch("Lyd-device-settings.csv")
+                        }
+                    ) { Text("Export device settings (CSV)") }
+                    TextButton(
                         enabled = inspected.settings.length() > 0 && !settingsRestored && !working,
                         onClick = {
                             if (Settings.System.canWrite(context)) {
