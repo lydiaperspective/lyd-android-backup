@@ -22,8 +22,8 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /**
- * Writes a portable ZIP archive. Each category is isolated so a permission or
- * provider failure is recorded in the manifest rather than losing the archive.
+ * Writes an authenticated encrypted archive containing a ZIP payload. Each category
+ * is isolated so a permission or provider failure is recorded in the manifest.
  */
 object BackupExporter {
     fun export(context: Context, destination: Uri, selected: Set<String>, password: CharArray) {
