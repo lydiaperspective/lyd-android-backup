@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.ContactsContract
 import android.provider.CallLog
 import android.provider.MediaStore
+import android.provider.Telephony
 import android.provider.Settings
 import org.json.JSONArray
 import org.json.JSONObject
@@ -360,6 +361,40 @@ object BackupSettingsRestorer {
             val value = item.optString("value")
             if (key !in allowedKeys || value == "null") continue
             if (Settings.System.putString(context.contentResolver, key, value)) restored++
+        }
+        return restored
+    }
+}
+
+
+object BackupSmsRestorer {
+    fun restore(context: Context, messages: JSONArray): Int {
+        val resolver = context.contentResolver
+        var restored = 0
+        for (index in 0 until messages.length()) {
+            val message = messages.optJSONObject(index) ?: continue
+            val address = message.optString("address").takeIf { it.isNotBlank() && it != "null" } ?: continue
+            val body = message.optString("body").takeIf { it != "null" } ?: ""
+            val date = message.optLong("date_epoch_ms", 0L)
+            if (date <= 0L) continue
+            val type = message.optInt("type", Telephony.Sms.MESSAGE_TYPE_INBOX)
+            if (type !in Telephony.Sms.MESSAGE_TYPE_INBOX..Telephony.Sms.MESSAGE_TYPE_QUEUED) continue
+            val threadId = Telephony.Threads.getOrCreateThreadId(context, address)
+            val values = ContentValues().apply {
+                put(Telephony.Sms.ADDRESS, address)
+                put(Telephony.Sms.DATE, date)
+                put(Telephony.Sms.DATE_SENT, message.optLong("date_sent_epoch_ms", date))
+                put(Telephony.Sms.TYPE, type)
+                put(Telephony.Sms.BODY, body)
+                put(Telephony.Sms.READ, if (message.optBoolean("read", false)) 1 else 0)
+                put(Telephony.Sms.SEEN, if (message.optBoolean("read", false)) 1 else 0)
+                put(Telephony.Sms.THREAD_ID, threadId)
+                put(Telephony.Sms.STATUS, -1)
+            }
+            if (resolver.insert(Telephony.Sms.CONTENT_URI, values) == null) {
+                throw IllegalStateException("Android did not accept SMS record ${index + 1}.")
+            }
+            restored++
         }
         return restored
     }
