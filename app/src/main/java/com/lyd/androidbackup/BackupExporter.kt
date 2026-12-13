@@ -431,13 +431,15 @@ object BackupExporter {
         val result = JSONArray()
         var totalBytes = 0L
         var fileNumber = 0
-        fun visit(directory: DocumentFile, parentPath: String) {
+        fun visit(directory: DocumentFile, parentPath: String, depth: Int) {
+            if (depth > 32) throw IllegalStateException("The selected documents folder is nested more than 32 levels.")
             for (child in directory.listFiles()) {
+                if (fileNumber >= 100_000) throw IllegalStateException("The selected folder contains more than 100,000 files.")
                 val name = (child.name ?: "document")
                     .replace(Regex("[\\\\/\\u0000-\\u001F]"), "_").take(240)
                 val relative = if (parentPath.isEmpty()) name else "$parentPath/$name"
                 if (child.isDirectory) {
-                    visit(child, relative)
+                    visit(child, relative, depth + 1)
                     continue
                 }
                 if (!child.isFile) continue
@@ -472,7 +474,7 @@ object BackupExporter {
                     .put("size_bytes", copied))
             }
         }
-        visit(root, "")
+        visit(root, "", 0)
         return result
     }
 
