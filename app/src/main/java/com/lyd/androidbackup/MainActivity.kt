@@ -71,6 +71,7 @@ private fun BackupHome() {
     var selectedDestination by remember { mutableStateOf(BackupDestination.INTERNAL) }
     var status by remember { mutableStateOf("Choose categories, then create a backup archive.") }
     var working by remember { mutableStateOf(false) }
+    var pendingAppInventoryCsv by remember { mutableStateOf("") }
     var pendingCategories by remember { mutableStateOf<Set<String>>(emptySet()) }
     var restorePassword by remember { mutableStateOf("") }
     var restorePasswordError by remember { mutableStateOf<String?>(null) }
@@ -92,6 +93,34 @@ private fun BackupHome() {
     var showSmsRoleWarning by remember { mutableStateOf(false) }
     var smsReturnLabel by remember { mutableStateOf<String?>(null) }
     var smsRoleWasTemporary by remember { mutableStateOf(SmsRoleCoordinator.isTemporaryHandoff(context)) }
+
+    val appInventoryLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            working = true
+            status = "Saving app reinstall checklist…"
+            val csv = pendingAppInventoryCsv
+            scope.launch {
+                val outcome = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
+                            writer.write(csv)
+                        } ?: error("Could not open the selected destination.")
+                    }
+                }
+                working = false
+                pendingAppInventoryCsv = ""
+                status = outcome.fold(
+                    onSuccess = { "App reinstall checklist saved." },
+                    onFailure = { "Could not save app checklist: ${it.message ?: "Unknown error"}" }
+                )
+            }
+        } else {
+            pendingAppInventoryCsv = ""
+            status = "App checklist export cancelled."
+        }
+    }
 
     val documentLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -684,6 +713,34 @@ private fun BackupHome() {
             },
             confirmButton = {
                 Column(horizontalAlignment = Alignment.End) {
+                    TextButton(
+                        enabled = inspected.apps.length() > 0 && !working,
+                        onClick = {
+                            val rows = buildString {
+                                appendLine("App name,Package name,Version,Version code,Installer,System app,Updated system app,Enabled,First installed,Last updated")
+                                for (index in 0 until inspected.apps.length()) {
+                                    val app = inspected.apps.optJSONObject(index) ?: continue
+                                    val fields = listOf(
+                                        app.optString("label"),
+                                        app.optString("package_name"),
+                                        app.optString("version_name"),
+                                        app.optString("version_code"),
+                                        app.optString("installer_package").takeUnless { it == "null" }.orEmpty(),
+                                        app.optBoolean("system_app").toString(),
+                                        app.optBoolean("updated_system_app").toString(),
+                                        app.optBoolean("enabled").toString(),
+                                        app.optLong("first_install_time").toString(),
+                                        app.optLong("last_update_time").toString()
+                                    )
+                                    appendLine(fields.joinToString(",") { value ->
+                                        "\"" + value.replace("\"", "\"\"") + "\""
+                                    })
+                                }
+                            }
+                            pendingAppInventoryCsv = rows
+                            appInventoryLauncher.launch("Lyd-app-reinstall-checklist.csv")
+                        }
+                    ) { Text("Export app reinstall checklist (CSV)") }
                     TextButton(
                         enabled = inspected.contacts.length() > 0 && !contactsRestored && !working,
                         onClick = {
