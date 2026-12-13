@@ -686,6 +686,42 @@ private fun BackupHome() {
                 ) {
                     Text("The password and archive authentication tag are valid. The manifest and available data indexes were read successfully.")
                     Text("Created: ${inspected.manifest.optLong("created_at_epoch_ms")}")
+                    TextButton(
+                        enabled = !working,
+                        onClick = {
+                            val device = inspected.manifest.optJSONObject("device") ?: JSONObject()
+                            val categoryReport = inspected.manifest.optJSONObject("categories") ?: JSONObject()
+                            val rows = buildString {
+                                appendLine("Backup created (epoch ms),Manufacturer,Model,Android release,SDK,Category,Status,Records,Detail")
+                                val created = inspected.manifest.optLong("created_at_epoch_ms").toString()
+                                if (categoryReport.length() == 0) {
+                                    val fields = listOf(created, device.optString("manufacturer"), device.optString("model"),
+                                        device.optString("android_release"), device.optInt("sdk_int").toString(),
+                                        "none", "no_category_results", "0", "The manifest contains no category results.")
+                                    appendLine(fields.joinToString(",") { value -> "\"" + value.replace("\"", "\"\"") + "\"" })
+                                } else {
+                                    for (index in 0 until categoryReport.length()) {
+                                        val category = categoryReport.names()?.optString(index) ?: continue
+                                        val result = categoryReport.optJSONObject(category) ?: JSONObject()
+                                        val fields = listOf(
+                                            created,
+                                            device.optString("manufacturer"),
+                                            device.optString("model"),
+                                            device.optString("android_release"),
+                                            device.optInt("sdk_int").toString(),
+                                            category,
+                                            result.optString("status", "unknown"),
+                                            if (result.has("records")) result.optInt("records").toString() else "",
+                                            result.optString("detail").takeUnless { it == "null" }.orEmpty()
+                                        )
+                                        appendLine(fields.joinToString(",") { value -> "\"" + value.replace("\"", "\"\"") + "\"" })
+                                    }
+                                }
+                            }
+                            pendingCsvData = rows
+                            appInventoryLauncher.launch("Lyd-backup-report.csv")
+                        }
+                    ) { Text("Export backup report (CSV)") }
                     Text("Contacts: ${inspected.contacts.length()}")
                     Text("Call log entries: ${inspected.callLogs.length()}")
                     Text("Calendar events: ${inspected.calendarEvents.length()} (includes available attendees and reminders)")
