@@ -18,6 +18,7 @@ val defaultCategories = listOf(
     BackupCategory("sms", "SMS messages", "SMS/MMS messages and attachments; temporarily requests the default SMS role for backup/restore", true, CategoryAvailability.REQUIRES_DEFAULT_SMS_ROLE),
     BackupCategory("rcs", "RCS messages", "Not exposed through a general public Android backup API", false, CategoryAvailability.UNSUPPORTED),
     BackupCategory("apps", "Installed applications", "Launcher-visible app inventory (no APK or app-data backup yet)", true, CategoryAvailability.LIMITED),
+    BackupCategory("calendar", "Calendar events", "Events, attendees and reminders; restores into a writable calendar", false, CategoryAvailability.REQUIRES_PERMISSION),
     BackupCategory("photos", "Photos and videos", "Images and videos accessible through Android media permissions", false, CategoryAvailability.REQUIRES_PERMISSION),
     BackupCategory("documents", "Documents and downloads", "Back up files and subfolders from a folder you choose; restore into a folder you choose", false, CategoryAvailability.REQUIRES_FOLDER_SELECTION),
     BackupCategory("audio", "Music and audio", "Audio files accessible through Android media permissions", false, CategoryAvailability.REQUIRES_PERMISSION),
