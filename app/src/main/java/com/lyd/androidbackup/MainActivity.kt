@@ -72,6 +72,7 @@ private fun BackupHome() {
     var status by remember { mutableStateOf("Choose categories, then create a backup archive.") }
     var working by remember { mutableStateOf(false) }
     var pendingAppInventoryCsv by remember { mutableStateOf("") }
+    var appSearchQuery by remember { mutableStateOf("") }
     var pendingCategories by remember { mutableStateOf<Set<String>>(emptySet()) }
     var restorePassword by remember { mutableStateOf("") }
     var restorePasswordError by remember { mutableStateOf<String?>(null) }
@@ -691,6 +692,34 @@ private fun BackupHome() {
                     val userAppCount = (0 until inspected.apps.length()).count { !inspected.apps.optJSONObject(it)?.optBoolean("system_app", false).orFalse() }
                     val systemAppCount = inspected.apps.length() - userAppCount
                     Text("Installed apps: $userAppCount user apps, $systemAppCount system apps")
+                    OutlinedTextField(
+                        value = appSearchQuery,
+                        onValueChange = { appSearchQuery = it },
+                        label = { Text("Find an installed app") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    val matchingApps = remember(inspected.apps, appSearchQuery) {
+                        (0 until inspected.apps.length()).mapNotNull { index ->
+                            inspected.apps.optJSONObject(index)
+                        }.filter { app ->
+                            val query = appSearchQuery.trim()
+                            query.isBlank() ||
+                                app.optString("label").contains(query, ignoreCase = true) ||
+                                app.optString("package_name").contains(query, ignoreCase = true)
+                        }.take(30)
+                    }
+                    matchingApps.forEach { app ->
+                        Text(
+                            "${app.optString("label")} · ${app.optString("version_name")}\n${app.optString("package_name")}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    if (matchingApps.isEmpty()) {
+                        Text("No matching apps in this archive.", style = MaterialTheme.typography.bodySmall)
+                    } else if (matchingApps.size == 30) {
+                        Text("Showing up to 30 matches. Export the CSV for the full inventory.", style = MaterialTheme.typography.bodySmall)
+                    }
                     Text("App inventory is a reinstall reference only; Android does not allow this app to silently reinstall other apps or restore their private data.")
                     Text("SMS text messages: ${inspected.sms.length()}")
                     Text("MMS messages: ${inspected.mms.length()}")
@@ -717,7 +746,7 @@ private fun BackupHome() {
                         enabled = inspected.apps.length() > 0 && !working,
                         onClick = {
                             val rows = buildString {
-                                appendLine("App name,Package name,Version,Version code,Installer,System app,Updated system app,Enabled,First installed,Last updated")
+                                appendLine("App name,Package name,Version,Version code,Installer,System app,Updated system app,Enabled,First installed,Last updated,Google Play listing")
                                 for (index in 0 until inspected.apps.length()) {
                                     val app = inspected.apps.optJSONObject(index) ?: continue
                                     val fields = listOf(
@@ -730,7 +759,8 @@ private fun BackupHome() {
                                         app.optBoolean("updated_system_app").toString(),
                                         app.optBoolean("enabled").toString(),
                                         app.optLong("first_install_time").toString(),
-                                        app.optLong("last_update_time").toString()
+                                        app.optLong("last_update_time").toString(),
+                                        "https://play.google.com/store/apps/details?id=" + app.optString("package_name")
                                     )
                                     appendLine(fields.joinToString(",") { value ->
                                         "\"" + value.replace("\"", "\"\"") + "\""
