@@ -71,7 +71,7 @@ private fun BackupHome() {
     var selectedDestination by remember { mutableStateOf(BackupDestination.INTERNAL) }
     var status by remember { mutableStateOf("Choose categories, then create a backup archive.") }
     var working by remember { mutableStateOf(false) }
-    var pendingAppInventoryCsv by remember { mutableStateOf("") }
+    var pendingCsvData by remember { mutableStateOf("") }
     var appSearchQuery by remember { mutableStateOf("") }
     var pendingCategories by remember { mutableStateOf<Set<String>>(emptySet()) }
     var restorePassword by remember { mutableStateOf("") }
@@ -100,8 +100,8 @@ private fun BackupHome() {
     ) { uri ->
         if (uri != null) {
             working = true
-            status = "Saving app reinstall checklist…"
-            val csv = pendingAppInventoryCsv
+            status = "Saving CSV export…"
+            val csv = pendingCsvData
             scope.launch {
                 val outcome = withContext(Dispatchers.IO) {
                     runCatching {
@@ -111,14 +111,14 @@ private fun BackupHome() {
                     }
                 }
                 working = false
-                pendingAppInventoryCsv = ""
+                pendingCsvData = ""
                 status = outcome.fold(
-                    onSuccess = { "App reinstall checklist saved." },
-                    onFailure = { "Could not save app checklist: ${it.message ?: "Unknown error"}" }
+                    onSuccess = { "CSV export saved." },
+                    onFailure = { "Could not save CSV export: ${it.message ?: "Unknown error"}" }
                 )
             }
         } else {
-            pendingAppInventoryCsv = ""
+            pendingCsvData = ""
             status = "App checklist export cancelled."
         }
     }
@@ -767,7 +767,7 @@ private fun BackupHome() {
                                     })
                                 }
                             }
-                            pendingAppInventoryCsv = rows
+                            pendingCsvData = rows
                             appInventoryLauncher.launch("Lyd-app-reinstall-checklist.csv")
                         }
                     ) { Text("Export app reinstall checklist (CSV)") }
@@ -811,7 +811,7 @@ private fun BackupHome() {
                                     })
                                 }
                             }
-                            pendingAppInventoryCsv = rows
+                            pendingCsvData = rows
                             appInventoryLauncher.launch("Lyd-call-history.csv")
                         }
                     ) { Text("Export call history (CSV)") }
