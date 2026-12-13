@@ -935,6 +935,57 @@ private fun BackupHome() {
                         }
                     ) { Text("Export SMS messages (CSV)") }
                     TextButton(
+                        enabled = inspected.mms.length() > 0 && !working,
+                        onClick = {
+                            val rows = buildString {
+                                appendLine("Date local,Timestamp,Date sent timestamp,Message box,Read,Subject,Content type,Size bytes,Addresses,Text parts,Attachments")
+                                for (index in 0 until inspected.mms.length()) {
+                                    val message = inspected.mms.optJSONObject(index) ?: continue
+                                    val timestamp = message.optLong("date_epoch_seconds") * 1000L
+                                    val box = when (message.optInt("message_box")) {
+                                        android.provider.Telephony.Mms.MESSAGE_BOX_INBOX -> "Inbox"
+                                        android.provider.Telephony.Mms.MESSAGE_BOX_SENT -> "Sent"
+                                        android.provider.Telephony.Mms.MESSAGE_BOX_DRAFTS -> "Draft"
+                                        android.provider.Telephony.Mms.MESSAGE_BOX_OUTBOX -> "Outbox"
+                                        else -> "Other"
+                                    }
+                                    val addresses = message.optJSONArray("addresses") ?: JSONArray()
+                                    val addressValues = (0 until addresses.length()).mapNotNull { addresses.optJSONObject(it)?.optString("address")?.takeIf { value -> value.isNotBlank() && value != "null" } }
+                                    val parts = message.optJSONArray("parts") ?: JSONArray()
+                                    val textParts = mutableListOf<String>()
+                                    val attachments = mutableListOf<String>()
+                                    for (partIndex in 0 until parts.length()) {
+                                        val part = parts.optJSONObject(partIndex) ?: continue
+                                        val name = part.optString("filename").takeUnless { it == "null" || it.isBlank() }
+                                            ?: part.optString("name").takeUnless { it == "null" || it.isBlank() }
+                                            ?: "part-${partIndex + 1}"
+                                        val contentType = part.optString("content_type").takeUnless { it == "null" }.orEmpty()
+                                        if (part.has("text")) textParts.add(part.optString("text"))
+                                        else attachments.add("$name ($contentType)")
+                                    }
+                                    val fields = listOf(
+                                        if (timestamp > 0L) SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(timestamp)) else "",
+                                        timestamp.toString(),
+                                        (message.optLong("date_sent_epoch_seconds") * 1000L).toString(),
+                                        box,
+                                        message.optBoolean("read").toString(),
+                                        message.optString("subject").takeUnless { it == "null" }.orEmpty(),
+                                        message.optString("content_type").takeUnless { it == "null" }.orEmpty(),
+                                        message.optLong("size_bytes").toString(),
+                                        addressValues.joinToString("; "),
+                                        textParts.joinToString(" | "),
+                                        attachments.joinToString("; ")
+                                    )
+                                    appendLine(fields.joinToString(",") { value ->
+                                        "\"" + value.replace("\"", "\"\"") + "\""
+                                    })
+                                }
+                            }
+                            pendingCsvData = rows
+                            appInventoryLauncher.launch("Lyd-MMS-messages.csv")
+                        }
+                    ) { Text("Export MMS index (CSV)") }
+                    TextButton(
                         enabled = (inspected.sms.length() + inspected.mms.length() + inspected.pendingMms.length()) > 0 && !smsRestored && !working,
                         onClick = { requestSmsRestore() }
                     ) { Text(if (smsRestored) "Messaging restored" else "Restore SMS, MMS & retained payloads") }
