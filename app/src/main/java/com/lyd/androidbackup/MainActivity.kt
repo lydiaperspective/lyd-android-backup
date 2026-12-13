@@ -652,6 +652,7 @@ private fun BackupHome() {
                     Text("Created: ${inspected.manifest.optLong("created_at_epoch_ms")}")
                     Text("Contacts: ${inspected.contacts.length()}")
                     Text("Call log entries: ${inspected.callLogs.length()}")
+                    Text("Calendar events: ${inspected.calendarEvents.length()} (includes available attendees and reminders)")
                     Text("SMS text messages: ${inspected.sms.length()}")
                     Text("MMS messages: ${inspected.mms.length()}")
                     Text("Retained incoming MMS payloads: ${inspected.pendingMms.length()} (restored privately; not shown in the messaging inbox)")
