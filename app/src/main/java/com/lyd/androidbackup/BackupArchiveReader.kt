@@ -91,6 +91,8 @@ object BackupArchiveReader {
                 throw IOException("The password is incorrect or the archive has been modified.")
             }
             throw error
+        } finally {
+            password.fill('\u0000')
         }
     }
 
