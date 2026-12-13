@@ -766,7 +766,7 @@ private fun BackupHome() {
 private fun CategoryAvailability.label(): String = when (this) {
     CategoryAvailability.AVAILABLE -> "Available"
     CategoryAvailability.REQUIRES_PERMISSION -> "Requires permission"
-    CategoryAvailability.REQUIRES_DEFAULT_SMS_ROLE -> "Default SMS role required for restore"
+    CategoryAvailability.REQUIRES_DEFAULT_SMS_ROLE -> "Temporarily requires default SMS role for backup/restore"
     CategoryAvailability.LIMITED -> "Limited by Android"
     CategoryAvailability.UNSUPPORTED -> "Not available through public APIs"
     CategoryAvailability.PLANNED -> "Coming in a later build"
