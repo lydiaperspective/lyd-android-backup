@@ -73,8 +73,6 @@ object BackupExporter {
                         throw e
                     } catch (e: SecurityException) {
                         report.put(id, JSONObject().put("status", "permission_denied").put("detail", e.message ?: "Permission denied"))
-                    } catch (e: ArchiveSizeLimitException) {
-                        throw e
                     } catch (e: Exception) {
                         report.put(id, JSONObject().put("status", "error").put("detail", e.message ?: e.javaClass.simpleName))
                     }
@@ -92,8 +90,6 @@ object BackupExporter {
                         throw e
                     } catch (e: SecurityException) {
                         report.put("mms", JSONObject().put("status", "permission_denied").put("detail", e.message ?: "MMS permission denied"))
-                    } catch (e: ArchiveSizeLimitException) {
-                        throw e
                     } catch (e: Exception) {
                         report.put("mms", JSONObject().put("status", "error").put("detail", e.message ?: e.javaClass.simpleName))
                     }
@@ -129,8 +125,6 @@ object BackupExporter {
                         throw e
                     } catch (e: SecurityException) {
                         report.put("documents", JSONObject().put("status", "permission_denied").put("detail", e.message ?: "Folder access denied"))
-                    } catch (e: ArchiveSizeLimitException) {
-                        throw e
                     } catch (e: Exception) {
                         report.put("documents", JSONObject().put("status", "error").put("detail", e.message ?: e.javaClass.simpleName))
                     }
@@ -213,8 +207,6 @@ object BackupExporter {
                         throw e
                     } catch (e: SecurityException) {
                         report.put(id, JSONObject().put("status", "permission_denied").put("detail", e.message ?: "Media permission denied"))
-                    } catch (e: ArchiveSizeLimitException) {
-                        throw e
                     } catch (e: Exception) {
                         report.put(id, JSONObject().put("status", "error").put("detail", e.message ?: e.javaClass.simpleName))
                     }
