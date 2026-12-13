@@ -1,0 +1,25 @@
+package com.lyd.androidbackup
+
+data class BackupCategory(
+    val id: String,
+    val title: String,
+    val description: String,
+    val enabledByDefault: Boolean = false,
+    val availability: CategoryAvailability = CategoryAvailability.PLANNED
+)
+
+enum class CategoryAvailability {
+    AVAILABLE, REQUIRES_PERMISSION, REQUIRES_DEFAULT_SMS_ROLE, LIMITED, UNSUPPORTED, PLANNED
+}
+
+val defaultCategories = listOf(
+    BackupCategory("contacts", "Contacts", "Names, phone numbers, email addresses", true, CategoryAvailability.REQUIRES_PERMISSION),
+    BackupCategory("call_logs", "Call logs", "Call history, timestamps and durations", true, CategoryAvailability.REQUIRES_PERMISSION),
+    BackupCategory("sms", "SMS messages", "SMS/MMS export; restoration needs the default SMS role", true, CategoryAvailability.REQUIRES_PERMISSION),
+    BackupCategory("rcs", "RCS messages", "Not exposed through a general public Android backup API", false, CategoryAvailability.UNSUPPORTED),
+    BackupCategory("apps", "Installed applications", "App inventory and accessible installation packages", true, CategoryAvailability.LIMITED),
+    BackupCategory("photos", "Photos and videos", "Media selected through Android's photo and file access APIs", false, CategoryAvailability.PLANNED),
+    BackupCategory("documents", "Documents and downloads", "User-selected files and folders", false, CategoryAvailability.PLANNED),
+    BackupCategory("audio", "Music and audio", "User-selected audio files", false, CategoryAvailability.PLANNED),
+    BackupCategory("settings", "Device settings", "Only settings exposed through public APIs", false, CategoryAvailability.LIMITED)
+)
