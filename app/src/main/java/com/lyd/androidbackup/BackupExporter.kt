@@ -6,6 +6,7 @@ import android.provider.CallLog
 import android.provider.ContactsContract
 import android.provider.Telephony
 import android.provider.MediaStore
+import android.provider.Settings
 import android.content.pm.PackageManager
 import org.json.JSONArray
 import org.json.JSONObject
@@ -78,6 +79,7 @@ object BackupExporter {
                 runCategory("call_logs", "call-logs.json") { exportCallLogs(context) }
                 runCategory("sms", "sms.json") { exportSms(context) }
                 runCategory("apps", "installed-apps.json") { exportApps(context) }
+                runCategory("settings", "device-settings.json") { exportSettings(context) }
 
                 fun exportMediaCategory(id: String, collections: List<Pair<android.net.Uri, String>>) {
                     if (id !in selected) return
@@ -250,6 +252,26 @@ object BackupExporter {
                     .put("read", cursor.getInt(5) != 0)
                     .put("thread_id", cursor.getLong(6)))
             }
+        }
+        return result
+    }
+
+    private fun exportSettings(context: Context): JSONArray {
+        val result = JSONArray()
+        val keys = listOf(
+            Settings.System.FONT_SCALE,
+            Settings.System.SCREEN_BRIGHTNESS,
+            Settings.System.SCREEN_BRIGHTNESS_MODE,
+            Settings.System.SCREEN_OFF_TIMEOUT,
+            Settings.System.ACCELEROMETER_ROTATION,
+            Settings.System.TIME_12_24,
+            Settings.System.SOUND_EFFECTS_ENABLED,
+            Settings.System.HAPTIC_FEEDBACK_ENABLED,
+            Settings.System.VIBRATE_WHEN_RINGING
+        )
+        for (key in keys) {
+            val value = runCatching { Settings.System.getString(context.contentResolver, key) }.getOrNull()
+            if (value != null) result.put(JSONObject().put("key", key).put("value", value))
         }
         return result
     }
