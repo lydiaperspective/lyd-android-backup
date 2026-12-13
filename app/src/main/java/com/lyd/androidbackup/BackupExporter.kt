@@ -661,23 +661,38 @@ object BackupExporter {
     private fun exportApps(context: Context): JSONArray {
         val result = JSONArray()
         val pm = context.packageManager
-        val intent = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
-        val activities = pm.queryIntentActivities(intent, 0)
-        val seen = HashSet<String>()
-        for (resolved in activities) {
-            val packageName = resolved.activityInfo?.packageName ?: continue
-            if (!seen.add(packageName)) continue
+        val applications = pm.getInstalledApplications(PackageManager.GET_META_DATA)
+        for (application in applications) {
+            val packageName = application.packageName ?: continue
             try {
                 val info = pm.getPackageInfo(packageName, 0)
+                val systemApp = (application.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                val updatedSystemApp = (application.flags and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+                val installer = runCatching {
+                    if (android.os.Build.VERSION.SDK_INT >= 30) {
+                        pm.getInstallSourceInfo(packageName).installingPackageName
+                    } else {
+                        pm.getInstallerPackageName(packageName)
+                    }
+                }.getOrNull()
+                val label = runCatching { pm.getApplicationLabel(application).toString() }
+                    .getOrDefault(packageName)
                 result.put(JSONObject()
                     .put("package_name", packageName)
                     .put("version_name", info.versionName)
                     .put("version_code", if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong())
-                    .put("label", resolved.loadLabel(pm).toString()))
+                    .put("label", label)
+                    .put("system_app", systemApp)
+                    .put("updated_system_app", updatedSystemApp)
+                    .put("enabled", application.enabled)
+                    .put("installer_package", installer ?: JSONObject.NULL)
+                    .put("first_install_time", info.firstInstallTime)
+                    .put("last_update_time", info.lastUpdateTime))
             } catch (_: PackageManager.NameNotFoundException) {
-                // The package may have been removed while the inventory was collected.
+                // A package can disappear while the inventory is collected.
+            } catch (_: SecurityException) {
+                // Package visibility can be restricted by the Android build or distribution policy.
             }
         }
         return result
-    }
-}
+    }}
