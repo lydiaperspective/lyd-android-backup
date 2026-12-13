@@ -13,7 +13,7 @@ A native Kotlin/Jetpack Compose Android backup utility for user-accessible devic
 - PBKDF2-HMAC-SHA256 password-based key derivation (210,000 iterations).
 - Contacts export to JSON (names, phone numbers and email addresses).
 - Call-log export to JSON.
-- SMS export to JSON, subject to Android permission availability.
+- SMS and MMS backup to JSON indexes with binary MMS parts preserved as ZIP entries, subject to Android default-SMS-role and provider availability.
 - Photos and videos copied into the encrypted archive through MediaStore, subject to Android media permissions and Android's limited-photo selection mode.
 - Audio files copied into the encrypted archive through MediaStore, subject to Android media permissions.
 - Launcher-visible installed-app inventory (package, version and label; no APK extraction).
@@ -43,9 +43,9 @@ This is not a complete device image and cannot clone every part of Android:
 - A normal third-party app cannot read or restore other apps' private databases or internal app data.
 - RCS messages are not exposed through a general public Android backup API. Google Messages controls its RCS implementation and storage.
 - Contacts restore is implemented for names, phone numbers and email addresses. It adds contacts as new local records and may create duplicates; it does not merge or overwrite existing contacts.
-- SMS text backup and restore are implemented. Lyd requests Android's default SMS role before requesting SMS read access or writing restored messages. Android requires the user to approve the role request; after the operation, Lyd opens Default apps so the user can select the previously active messaging app. Ordinary apps cannot silently switch the role back. While Lyd temporarily holds the role, incoming SMS is inserted into the system SMS provider. Incoming MMS payloads are retained privately but are not yet decoded or added to the system MMS provider; avoid relying on Lyd as a general messaging app until MMS handling is complete. MMS and RCS backup/restore are not implemented. Call-log restore depends on Android granting call-log write access. Media restore creates new library entries and does not overwrite existing files.
+- SMS and MMS backup/restore are implemented for messages already available in Android's telephony provider. MMS includes addresses and text/binary parts. Lyd requests Android's default SMS role before requesting SMS access or writing restored messages. Android requires the user to approve the role request; after the operation, Lyd opens Default apps so the user can select the previously active messaging app. Ordinary apps cannot silently switch the role back. Incoming SMS received while Lyd temporarily holds the role is added to the SMS provider. Incoming MMS payloads are currently retained privately but are not decoded/imported into the MMS provider; do not rely on Lyd as a full-time messaging app yet. RCS remains unavailable through the general Android APIs. Call-log restore depends on Android granting call-log write access. Media restore creates new library entries and does not overwrite existing files.
 - Installed-app export currently records launcher-visible app metadata only. It does not yet package APKs or app data.
-- MMS and RCS backup/restore, documents/downloads, scheduled backups and incremental backups are not implemented yet.
+- RCS backup/restore, documents/downloads, scheduled backups and incremental backups are not implemented yet.
 - Android restricts SMS and call-log permissions and their distribution. Permission prompts may be unavailable or denied depending on device, installer and distribution channel.
 
 The app must report inaccessible categories rather than imply that a backup is complete. Always verify an archive before relying on it as the only copy of important data.
