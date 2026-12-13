@@ -78,6 +78,7 @@ private fun BackupHome() {
     var archiveInspection by remember { mutableStateOf<ArchiveInspection?>(null) }
     var contactsRestored by remember { mutableStateOf(false) }
     var callLogsRestored by remember { mutableStateOf(false) }
+    var calendarRestored by remember { mutableStateOf(false) }
     var mediaRestored by remember { mutableStateOf(false) }
     var settingsRestored by remember { mutableStateOf(false) }
     var smsRestored by remember { mutableStateOf(false) }
@@ -155,6 +156,7 @@ private fun BackupHome() {
                     archiveInspection = it
                     contactsRestored = false
                     callLogsRestored = false
+                    calendarRestored = false
                     mediaRestored = false
                     settingsRestored = false
                     smsRestored = false
@@ -225,6 +227,35 @@ private fun BackupHome() {
     ) { granted ->
         if (granted) restoreCallLogsNow()
         else status = "Call-log write permission was denied; no call history was restored."
+    }
+
+
+    val calendarRestorePermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) restoreCalendarNow()
+        else status = "Calendar write permission was denied; no events were restored."
+    }
+
+    fun restoreCalendarNow() {
+        val inspected = archiveInspection ?: return
+        working = true
+        status = "Restoring calendar events…"
+        scope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching { BackupCalendarRestorer.restore(context, inspected.calendarEvents) }
+            }
+            working = false
+            outcome.fold(
+                onSuccess = {
+                    calendarRestored = true
+                    status = "Restored $it calendar events. Existing events were kept; matching events were skipped."
+                },
+                onFailure = {
+                    status = "Calendar restore failed: ${it.message ?: "Unknown error"}"
+                }
+            )
+        }
     }
 
     fun restoreMediaNow() {
@@ -362,6 +393,7 @@ private fun BackupHome() {
         val required = buildList {
             if ("contacts" in pendingCategories) add(Manifest.permission.READ_CONTACTS)
             if ("call_logs" in pendingCategories) add(Manifest.permission.READ_CALL_LOG)
+            if ("calendar" in pendingCategories) add(Manifest.permission.READ_CALENDAR)
             if ("sms" in pendingCategories) {
                 add(Manifest.permission.READ_SMS)
                 if (android.os.Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
@@ -661,6 +693,16 @@ private fun BackupHome() {
                             }
                         }
                     ) { Text(if (callLogsRestored) "Call history restored" else "Restore call history") }
+                    TextButton(
+                        enabled = inspected.calendarEvents.length() > 0 && !calendarRestored && !working,
+                        onClick = {
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED) {
+                                restoreCalendarNow()
+                            } else {
+                                calendarRestorePermission.launch(Manifest.permission.WRITE_CALENDAR)
+                            }
+                        }
+                    ) { Text(if (calendarRestored) "Calendar events restored" else "Restore calendar events") }
                     TextButton(
                         enabled = inspected.mediaCounts.values.sum() > 0 && !mediaRestored && !working,
                         onClick = { restoreMediaNow() }
