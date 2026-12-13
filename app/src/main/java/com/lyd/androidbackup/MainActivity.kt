@@ -81,6 +81,8 @@ private fun BackupHome() {
     var mediaRestored by remember { mutableStateOf(false) }
     var settingsRestored by remember { mutableStateOf(false) }
     var smsRestored by remember { mutableStateOf(false) }
+    var documentsRestored by remember { mutableStateOf(false) }
+    var documentsTreeUri by remember { mutableStateOf<Uri?>(null) }
     var pendingSmsRoleRequest by remember { mutableStateOf(false) }
     var pendingSmsAction by remember { mutableStateOf("none") }
     var showSmsReturnDialog by remember { mutableStateOf(false) }
@@ -96,7 +98,7 @@ private fun BackupHome() {
             status = "Creating backup in ${selectedDestination.title}…"
             scope.launch {
                 val outcome = withContext(Dispatchers.IO) {
-                    runCatching { BackupExporter.export(context, uri, pendingCategories, backupPassword.toCharArray()) }
+                    runCatching { BackupExporter.export(context, uri, pendingCategories, backupPassword.toCharArray(), documentsTreeUri) }
                 }
                 working = false
                 backupPassword = ""
@@ -156,6 +158,7 @@ private fun BackupHome() {
                     mediaRestored = false
                     settingsRestored = false
                     smsRestored = false
+                    documentsRestored = false
                     showRestorePreview = true
                     status = "Backup authenticated and verified."
                 },
@@ -307,6 +310,40 @@ private fun BackupHome() {
         else status = "System settings access was not granted."
     }
 
+    val documentsTreeLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            documentsTreeUri = uri
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            showPasswordDialog = true
+            status = "Documents folder selected. Set a backup password to continue."
+        } else { status = "Documents folder selection cancelled." }
+    }
+
+    val restoreDocumentsTreeLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+            val inspected = archiveInspection
+            if (inspected != null) {
+                working = true
+                status = "Restoring documents into the selected folder…"
+                scope.launch {
+                    val outcome = withContext(Dispatchers.IO) {
+                        runCatching { BackupDocumentRestorer.restore(context, inspected.documents, inspected.decryptedFile, uri) }
+                    }
+                    working = false
+                    outcome.fold(
+                        onSuccess = { count -> documentsRestored = true; status = "Restored " + count + " documents. Existing files were kept; conflicting names received a restored suffix." },
+                        onFailure = { error -> status = "Document restore stopped: " + (error.message ?: "Unknown error") + ". Files already restored remain in the selected folder." }
+                    )
+                }
+            }
+        } else { status = "Document restore cancelled." }
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
@@ -314,7 +351,8 @@ private fun BackupHome() {
         if (denied.isNotEmpty()) {
             status = "Some permissions were denied. Those categories will be marked as unavailable; the other selected categories can still be backed up."
         }
-        showPasswordDialog = true
+        if ("documents" in pendingCategories) documentsTreeLauncher.launch(null)
+        else showPasswordDialog = true
     }
 
     fun requestDestinationPermissions() {
@@ -347,7 +385,8 @@ private fun BackupHome() {
             ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
         }.toTypedArray()
         if (missing.isEmpty()) {
-            showPasswordDialog = true
+            if ("documents" in pendingCategories) documentsTreeLauncher.launch(null)
+            else showPasswordDialog = true
         } else {
             permissionLauncher.launch(missing)
         }
@@ -586,6 +625,7 @@ private fun BackupHome() {
                     Text("RCS messages are not accessible through the general Android backup APIs.")
                     Text("Photos/videos: ${inspected.mediaCounts["photos"] ?: 0}")
                     Text("Audio files: ${inspected.mediaCounts["audio"] ?: 0}")
+                    Text("Documents and downloads: ${inspected.documents.length()}")
                     Text("Supported settings: ${inspected.settings.length()}")
                     Text("System settings restore can change display, rotation, timeout and sound preferences.")
                     Text("Media restore creates new files in Pictures/Lyd Backup, Movies/Lyd Backup and Music/Lyd Backup. Existing files are not overwritten.")
@@ -628,6 +668,10 @@ private fun BackupHome() {
                         enabled = (inspected.sms.length() + inspected.mms.length() + inspected.pendingMms.length()) > 0 && !smsRestored && !working,
                         onClick = { requestSmsRestore() }
                     ) { Text(if (smsRestored) "Messaging restored" else "Restore SMS, MMS & retained payloads") }
+                    TextButton(
+                        enabled = inspected.documents.length() > 0 && !documentsRestored && !working,
+                        onClick = { restoreDocumentsTreeLauncher.launch(null) }
+                    ) { Text(if (documentsRestored) "Documents restored" else "Restore documents to a folder…") }
                     TextButton(
                         enabled = inspected.settings.length() > 0 && !settingsRestored && !working,
                         onClick = {
