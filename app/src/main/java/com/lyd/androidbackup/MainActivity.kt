@@ -2,6 +2,7 @@ package com.lyd.androidbackup
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -65,6 +66,13 @@ private fun BackupHome() {
     var status by remember { mutableStateOf("Choose categories, then create a backup archive.") }
     var working by remember { mutableStateOf(false) }
     var pendingCategories by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var restorePassword by remember { mutableStateOf("") }
+    var restorePasswordError by remember { mutableStateOf<String?>(null) }
+    var showRestorePassword by remember { mutableStateOf(false) }
+    var showRestorePreview by remember { mutableStateOf(false) }
+    var archiveUri by remember { mutableStateOf<Uri?>(null) }
+    var archiveInspection by remember { mutableStateOf<ArchiveInspection?>(null) }
+    var contactsRestored by remember { mutableStateOf(false) }
 
     val documentLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -87,6 +95,76 @@ private fun BackupHome() {
             backupPassword = ""
             status = "Backup cancelled."
         }
+    }
+
+    val archivePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            archiveUri = uri
+            restorePassword = ""
+            restorePasswordError = null
+            showRestorePassword = true
+        }
+    }
+
+    fun verifySelectedArchive() {
+        val uri = archiveUri ?: return
+        if (restorePassword.length < 12) {
+            restorePasswordError = "Enter the backup password (at least 12 characters)."
+            return
+        }
+        showRestorePassword = false
+        working = true
+        status = "Decrypting and verifying backup…"
+        scope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching { BackupArchiveReader.inspect(context, uri, restorePassword.toCharArray()) }
+            }
+            working = false
+            restorePassword = ""
+            outcome.fold(
+                onSuccess = {
+                    archiveInspection?.deleteTemporaryFile()
+                    archiveInspection = it
+                    contactsRestored = false
+                    showRestorePreview = true
+                    status = "Backup authenticated and verified."
+                },
+                onFailure = {
+                    status = "Backup verification failed: \${it.message ?: "Unknown error"}"
+                }
+            )
+        }
+    }
+
+    fun restoreContactsNow() {
+        val inspected = archiveInspection ?: return
+        working = true
+        status = "Restoring contacts…"
+        scope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching { BackupContactRestorer.restore(context, inspected.contacts) }
+            }
+            working = false
+            outcome.fold(
+                onSuccess = {
+                    contactsRestored = true
+                    inspected.deleteTemporaryFile()
+                    status = "Restored $it contacts. Existing contacts were not removed; duplicates may be created."
+                },
+                onFailure = {
+                    status = "Contact restore failed: \${it.message ?: "Unknown error"}"
+                }
+            )
+        }
+    }
+
+    val contactRestorePermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) restoreContactsNow()
+        else status = "Contacts permission was denied; no contacts were restored."
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -173,6 +251,13 @@ private fun BackupHome() {
                         Spacer(Modifier.width(8.dp))
                         Text(if (working) "Working…" else "Create backup")
                     }
+                    OutlinedButton(
+                        onClick = { archivePicker.launch(arrayOf("*/*")) },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !working
+                    ) {
+                        Text("Verify / restore existing backup")
+                    }
                 }
             }
         }
@@ -223,6 +308,87 @@ private fun BackupHome() {
                 }
             }
         }
+    }
+
+    if (showRestorePassword) {
+        AlertDialog(
+            onDismissRequest = { showRestorePassword = false; restorePassword = ""; restorePasswordError = null },
+            title = { Text("Unlock backup") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Enter the password used when this Lyd backup was created. The archive is verified before any restore action is offered.")
+                    OutlinedTextField(
+                        value = restorePassword,
+                        onValueChange = { restorePassword = it; restorePasswordError = null },
+                        label = { Text("Backup password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        isError = restorePasswordError != null,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (restorePasswordError != null) {
+                        Text(restorePasswordError!!, color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { verifySelectedArchive() }) { Text("Verify archive") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRestorePassword = false; restorePassword = ""; restorePasswordError = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showRestorePreview && archiveInspection != null) {
+        val inspected = archiveInspection!!
+        val categories = inspected.manifest.optJSONObject("categories")
+        AlertDialog(
+            onDismissRequest = {
+                showRestorePreview = false
+                inspected.deleteTemporaryFile()
+                archiveInspection = null
+            },
+            title = { Text("Backup verified") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("The password and archive authentication tag are valid. The manifest and available data indexes were read successfully.")
+                    Text("Created: \${inspected.manifest.optLong("created_at_epoch_ms")}")
+                    Text("Contacts: \${inspected.contacts.length()}")
+                    Text("Call log entries: \${inspected.callLogs.length()}")
+                    Text("SMS entries: \${inspected.sms.length()}")
+                    Text("Photos/videos: \${inspected.mediaCounts["photos"] ?: 0}")
+                    Text("Audio files: \${inspected.mediaCounts["audio"] ?: 0}")
+                    Text("Contact restore adds records; it does not delete or merge existing contacts. Restoring again can create duplicates.")
+                    if (categories != null) {
+                        Text("Category results: " + categories.keys().asSequence().joinToString { key ->
+                            "$key: \${categories.optJSONObject(key)?.optString("status") ?: "unknown"}"
+                        }, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = inspected.contacts.length() > 0 && !contactsRestored && !working,
+                    onClick = {
+                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+                            restoreContactsNow()
+                        } else {
+                            contactRestorePermission.launch(Manifest.permission.WRITE_CONTACTS)
+                        }
+                    }
+                ) { Text(if (contactsRestored) "Contacts restored" else "Restore contacts") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showRestorePreview = false
+                    inspected.deleteTemporaryFile()
+                    archiveInspection = null
+                }) { Text("Close") }
+            }
+        )
     }
 
     if (showPasswordDialog) {
