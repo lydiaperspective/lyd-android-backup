@@ -631,7 +631,8 @@ object BackupExporter {
                     continue
                 }
                 if (!child.isFile) continue
-                if (child.length() > MAX_DOCUMENT_BYTES) throw IllegalStateException("$name exceeds the 1 GB per-file backup limit.")
+                val reportedSize = child.length()
+                if (reportedSize > MAX_DOCUMENT_BYTES) throw IllegalStateException("$name exceeds the 1 GB per-file backup limit.")
                 val archivePath = "documents/file-$fileNumber"
                 fileNumber++
                 zip.putNextEntry(ZipEntry(archivePath))
@@ -653,6 +654,9 @@ object BackupExporter {
                     }
                 } finally {
                     zip.closeEntry()
+                }
+                if (reportedSize >= 0L && copied != reportedSize) {
+                    throw IllegalStateException("$name changed or reported an inconsistent size during backup.")
                 }
                 result.put(JSONObject()
                     .put("archive_path", archivePath)
