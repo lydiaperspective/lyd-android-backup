@@ -168,6 +168,7 @@ object BackupContactRestorer {
         var restored = 0
         for (index in 0 until contacts.length()) {
             val contact = contacts.optJSONObject(index) ?: continue
+            if (isLikelyDuplicate(context, contact)) continue
             val operations = ArrayList<ContentProviderOperation>()
             val dataRows = contact.optJSONArray("data_rows") ?: JSONArray()
             val hasStructuredName = (0 until dataRows.length()).any { rowIndex ->
@@ -263,6 +264,67 @@ object BackupContactRestorer {
             restored++
         }
         return restored
+    }
+
+    /**
+     * Skip a contact only when the display name and at least one phone number or
+     * email address match. Name-only matching is intentionally avoided.
+     */
+    private fun isLikelyDuplicate(context: Context, contact: JSONObject): Boolean {
+        val name = contact.optString("display_name").trim()
+        if (name.isBlank() || name == "null") return false
+        val phones = contact.optJSONArray("phones") ?: JSONArray()
+        val emails = contact.optJSONArray("emails") ?: JSONArray()
+        val importedNumbers = (0 until phones.length()).mapNotNull { index ->
+            phones.optJSONObject(index)?.optString("number")
+                ?.filter { it.isDigit() }?.takeIf { it.isNotBlank() }
+        }.toSet()
+        val importedEmails = (0 until emails.length()).mapNotNull { index ->
+            emails.optJSONObject(index)?.optString("address")
+                ?.trim()?.lowercase()?.takeIf { it.isNotBlank() && it != "null" }
+        }.toSet()
+        if (importedNumbers.isEmpty() && importedEmails.isEmpty()) return false
+
+        val candidateIds = mutableListOf<String>()
+        context.contentResolver.query(
+            ContactsContract.Contacts.CONTENT_URI,
+            arrayOf(ContactsContract.Contacts._ID),
+            "${ContactsContract.Contacts.DISPLAY_NAME}=? COLLATE NOCASE",
+            arrayOf(name), null
+        )?.use { cursor ->
+            while (cursor.moveToNext()) candidateIds += cursor.getString(0)
+        }
+        for (candidateId in candidateIds) {
+            var phoneMatch = false
+            if (importedNumbers.isNotEmpty()) {
+                context.contentResolver.query(
+                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                    arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
+                    "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID}=?",
+                    arrayOf(candidateId), null
+                )?.use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val existing = cursor.getString(0)?.filter { it.isDigit() }.orEmpty()
+                        if (existing.isNotBlank() && existing in importedNumbers) phoneMatch = true
+                    }
+                }
+            }
+            if (phoneMatch) return true
+            if (importedEmails.isNotEmpty()) {
+                context.contentResolver.query(
+                    ContactsContract.CommonDataKinds.Email.CONTENT_URI,
+                    arrayOf(ContactsContract.CommonDataKinds.Email.ADDRESS),
+                    "${ContactsContract.CommonDataKinds.Email.CONTACT_ID}=?",
+                    arrayOf(candidateId), null
+                )?.use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val existing = cursor.getString(0)?.trim()?.lowercase().orEmpty()
+                        if (existing.isNotBlank() && existing in importedEmails) return true
+                    }
+                }
+            }
+        }
+        return false
     }
 }
 
