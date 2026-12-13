@@ -369,7 +369,7 @@ object BackupExporter {
                     .put("parts", JSONArray())
 
                 resolver.query(
-                    Uri.withAppendedPath(Telephony.Mms.CONTENT_URI, "$messageId/addr"),
+                    Telephony.Mms.CONTENT_URI.buildUpon().appendPath(messageId.toString()).appendPath("addr").build(),
                     arrayOf("address", "type", "charset"),
                     "msg_id=?",
                     arrayOf(messageId.toString()),
