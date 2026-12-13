@@ -252,10 +252,14 @@ private fun BackupHome() {
     }
 
     val calendarRestorePermission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) restoreCalendarNow()
-        else status = "Calendar write permission was denied; no events were restored."
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        if (results[Manifest.permission.READ_CALENDAR] == true &&
+            results[Manifest.permission.WRITE_CALENDAR] == true) {
+            restoreCalendarNow()
+        } else {
+            status = "Calendar read/write permission was denied; no events were restored."
+        }
     }
 
     fun restoreMediaNow() {
@@ -697,10 +701,12 @@ private fun BackupHome() {
                     TextButton(
                         enabled = inspected.calendarEvents.length() > 0 && !calendarRestored && !working,
                         onClick = {
-                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED) {
+                            val canReadCalendar = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
+                            val canWriteCalendar = ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED
+                            if (canReadCalendar && canWriteCalendar) {
                                 restoreCalendarNow()
                             } else {
-                                calendarRestorePermission.launch(Manifest.permission.WRITE_CALENDAR)
+                                calendarRestorePermission.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
                             }
                         }
                     ) { Text(if (calendarRestored) "Calendar events restored" else "Restore calendar events") }
