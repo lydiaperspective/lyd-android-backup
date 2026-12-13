@@ -33,7 +33,7 @@ The destination labels guide the user, while the system picker grants access to 
 
 ## Build
 
-Open the project root in Android Studio with Android SDK 37 installed, allow Gradle sync, then run the `app` configuration on a device. This repository does not yet include a Gradle wrapper or a verified CI build.
+Open the project root in Android Studio with Android SDK 36 installed, allow Gradle sync, then run the `app` configuration on a device. This repository does not yet include a Gradle wrapper or a verified CI build.
 
 ## Important platform limitations
 
