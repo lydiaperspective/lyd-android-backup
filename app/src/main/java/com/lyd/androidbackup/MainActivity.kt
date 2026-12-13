@@ -84,6 +84,7 @@ private fun BackupHome() {
                 )
             }
         } else {
+            backupPassword = ""
             status = "Backup cancelled."
         }
     }
@@ -179,7 +180,7 @@ private fun BackupHome() {
             if (showLimits) {
                 item {
                     Text("Android restrictions", style = MaterialTheme.typography.titleMedium)
-                    Text("RCS messages and other apps' private data are not available through general public APIs. SMS restoration requires the default SMS role. This version exports data; restore support is a separate development stage.",
+                    Text("RCS messages and other apps' private data are not available through general public APIs. SMS restoration requires the default SMS role. This build creates encrypted exports; restore is not implemented yet.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
