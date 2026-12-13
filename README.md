@@ -46,7 +46,7 @@ This is not a complete device image and cannot clone every part of Android:
 - Contacts restore is implemented for names, phone numbers and email addresses. It adds contacts as new local records and may create duplicates; it does not merge or overwrite existing contacts.
 - SMS restore is not implemented yet and requires the app to hold Android's default SMS role. Call-log restore is implemented but depends on the device granting call-log write access. Media restore creates new library entries and does not overwrite existing files.
 - Installed-app export currently records launcher-visible app metadata only. It does not yet package APKs or app data.
-- Documents/downloads, device settings, scheduled backups, incremental backups and restore are planned, not implemented.
+- Documents/downloads, SMS restore, scheduled backups and incremental backups are not implemented yet.
 - Android restricts SMS and call-log permissions and their distribution. Permission prompts may be unavailable or denied depending on device, installer and distribution channel.
 
 The app must report inaccessible categories rather than imply that a backup is complete. Always verify an archive before relying on it as the only copy of important data.
