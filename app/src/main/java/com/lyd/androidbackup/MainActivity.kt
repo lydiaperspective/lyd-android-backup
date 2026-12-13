@@ -412,6 +412,14 @@ private fun BackupHome() {
             status = "Lyd is still the default SMS app. Choose your previous messaging app in Android Default apps settings."
         }
     }
+    LaunchedEffect(Unit) {
+        if (smsRoleWasTemporary && SmsRoleCoordinator.isDefaultSmsApp(context)) {
+            smsReturnLabel = SmsRoleCoordinator.previousDefaultLabel(context)
+            showSmsReturnDialog = true
+        } else if (SmsRoleCoordinator.previousDefaultPackage(context) != null && !SmsRoleCoordinator.isDefaultSmsApp(context)) {
+            SmsRoleCoordinator.clearPreviousDefault(context)
+        }
+    }
     LaunchedEffect(pendingSmsRoleRequest) {
         if (pendingSmsRoleRequest) {
             pendingSmsRoleRequest = false
@@ -450,7 +458,12 @@ private fun BackupHome() {
                     Text("Destination: ${selectedDestination.title}", style = MaterialTheme.typography.bodySmall)
                     Text(status, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(10.dp))                    if (smsRoleWasTemporary && SmsRoleCoordinator.isDefaultSmsApp(context)) {
+                        TextButton(onClick = {
+                            smsReturnLabel = SmsRoleCoordinator.previousDefaultLabel(context)
+                            showSmsReturnDialog = true
+                        }) { Text("Return to previous messaging app") }
+                    }
                     Button(
                         onClick = { requestDestination() },
                         modifier = Modifier.fillMaxWidth(),
@@ -612,7 +625,8 @@ private fun BackupHome() {
                     TextButton(
                         enabled = inspected.mediaCounts.values.sum() > 0 && !mediaRestored && !working,
                         onClick = { restoreMediaNow() }
-                    ) { Text(if (mediaRestored) "Media restored" else "Restore photos, videos & audio") }                    TextButton(
+                    ) { Text(if (mediaRestored) "Media restored" else "Restore photos, videos & audio") }
+                    TextButton(
                         enabled = inspected.sms.length() > 0 && !smsRestored && !working,
                         onClick = { requestSmsRestore() }
                     ) { Text(if (smsRestored) "SMS restored" else "Restore SMS text messages") }
