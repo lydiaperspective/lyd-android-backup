@@ -29,6 +29,7 @@ data class ArchiveInspection(
     val sms: JSONArray,
     val mms: JSONArray,
     val pendingMms: JSONArray,
+    val documents: JSONArray,
     val settings: JSONArray,
     val mediaCounts: Map<String, Int>
 ) {
@@ -84,12 +85,13 @@ object BackupArchiveReader {
                 val sms = readArray(zip, "sms.json")
                 val mms = readArray(zip, "mms.json")
                 val pendingMms = readArray(zip, "pending-mms.json")
+                val documents = readArray(zip, "documents-index.json")
                 val settings = readArray(zip, "device-settings.json")
                 val media = mapOf(
                     "photos" to readArray(zip, "photos-index.json").length(),
                     "audio" to readArray(zip, "audio-index.json").length()
                 )
-                return ArchiveInspection(decrypted, manifest, contacts, callLogs, sms, mms, pendingMms, settings, media)
+                return ArchiveInspection(decrypted, manifest, contacts, callLogs, sms, mms, pendingMms, documents, settings, media)
             }
         } catch (error: Exception) {
             decrypted.delete()
@@ -574,6 +576,78 @@ object BackupPendingMmsRestorer {
                     restored++
                 } catch (error: Exception) {
                     target.delete()
+                    throw error
+                }
+            }
+        }
+        return restored
+    }
+}
+
+
+
+/** Restores archived user documents beneath a folder explicitly chosen in the SAF picker. */
+object BackupDocumentRestorer {
+    private const val MAX_DOCUMENT_BYTES = 1_073_741_824L
+    private const val MAX_TOTAL_BYTES = 10_737_418_240L
+
+    fun restore(context: Context, entries: JSONArray, archive: File, destinationTree: Uri): Int {
+        val root = androidx.documentfile.provider.DocumentFile.fromTreeUri(context, destinationTree)
+            ?: throw IOException("The selected destination folder is unavailable.")
+        if (!root.isDirectory || !root.canWrite()) throw SecurityException("The selected destination folder is not writable.")
+        var restored = 0
+        var totalBytes = 0L
+        ZipFile(archive).use { zip ->
+            for (index in 0 until entries.length()) {
+                val item = entries.optJSONObject(index) ?: continue
+                val archivePath = item.optString("archive_path")
+                if (!archivePath.startsWith("documents/") || archivePath.contains("..") || archivePath.startsWith("/")) {
+                    throw IOException("A document archive path is invalid.")
+                }
+                val source = zip.getEntry(archivePath) ?: throw IOException("A document is missing from the archive.")
+                if (source.size < 0 || source.size > MAX_DOCUMENT_BYTES) throw IOException("A document exceeds the 1 GB restore limit.")
+                val relative = item.optString("relative_path").replace('\\', '/')
+                val segments = relative.split('/').filter { it.isNotBlank() && it != "." && it != ".." }
+                if (segments.isEmpty() || segments.size != relative.split('/').size) throw IOException("A document path is invalid.")
+                var parent = root
+                for (segment in segments.dropLast(1)) {
+                    val safeSegment = segment.filter { it.isLetterOrDigit() || it in " ._()-" }.take(120).ifBlank { "Folder" }
+                    parent = parent.findFile(safeSegment)?.takeIf { it.isDirectory }
+                        ?: parent.createDirectory(safeSegment)
+                        ?: throw IOException("Could not create folder $safeSegment.")
+                }
+                val rawName = segments.last().filter { it.isLetterOrDigit() || it in " ._()-" }.take(180).ifBlank { "restored-document-$index" }
+                val base = rawName.substringBeforeLast('.', rawName)
+                val extension = rawName.substringAfterLast('.', "").takeIf { it.isNotBlank() }?.let { ".$it" } ?: ""
+                var name = rawName
+                var suffix = 1
+                while (parent.findFile(name) != null) {
+                    name = "$base (restored $suffix)$extension"
+                    suffix++
+                    if (suffix > 1000) throw IOException("Could not find a unique filename for $rawName.")
+                }
+                val mime = item.optString("mime_type").takeIf { it.isNotBlank() && it != "null" } ?: "application/octet-stream"
+                val output = parent.createFile(mime, name) ?: throw IOException("Could not create $name.")
+                try {
+                    zip.getInputStream(source).use { input ->
+                        context.contentResolver.openOutputStream(output.uri, "w")?.use { stream ->
+                            val buffer = ByteArray(64 * 1024)
+                            var copied = 0L
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                copied += count
+                                totalBytes += count
+                                if (copied > MAX_DOCUMENT_BYTES || totalBytes > MAX_TOTAL_BYTES) {
+                                    throw IOException("Documents exceed the configured restore size limit.")
+                                }
+                                stream.write(buffer, 0, count)
+                            }
+                        } ?: throw IOException("Could not write $name.")
+                    }
+                    restored++
+                } catch (error: Exception) {
+                    output.delete()
                     throw error
                 }
             }
