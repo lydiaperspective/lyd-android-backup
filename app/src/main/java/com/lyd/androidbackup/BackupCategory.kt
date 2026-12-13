@@ -22,5 +22,6 @@ val defaultCategories = listOf(
     BackupCategory("photos", "Photos and videos", "Images and videos accessible through Android media permissions", false, CategoryAvailability.REQUIRES_PERMISSION),
     BackupCategory("documents", "Documents and downloads", "Back up files and subfolders from a folder you choose; restore into a folder you choose", false, CategoryAvailability.REQUIRES_FOLDER_SELECTION),
     BackupCategory("audio", "Music and audio", "Audio files accessible through Android media permissions", false, CategoryAvailability.REQUIRES_PERMISSION),
-    BackupCategory("settings", "Device settings", "Only settings exposed through public APIs", false, CategoryAvailability.LIMITED)
+    BackupCategory("settings", "Device settings", "Only settings exposed through public APIs", false, CategoryAvailability.LIMITED),
+    BackupCategory("bluetooth", "Paired Bluetooth devices", "Device names and pairing details for reference; re-pairing must be completed in Android Settings", false, CategoryAvailability.REQUIRES_PERMISSION)
 )
