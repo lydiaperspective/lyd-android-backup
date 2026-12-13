@@ -54,7 +54,7 @@ object BackupExporter {
             output.write(salt)
             output.write(iv)
             CipherOutputStream(output, cipher).use { encrypted ->
-            ZipOutputStream(encrypted).use { zip ->
+            ZipOutputStream(ArchiveLimitOutputStream(encrypted, MAX_ARCHIVE_BYTES)).use { zip ->
                 fun addJson(name: String, data: JSONArray) {
                     zip.putNextEntry(ZipEntry(name))
                     val writer = BufferedWriter(OutputStreamWriter(zip, Charsets.UTF_8))
@@ -69,8 +69,12 @@ object BackupExporter {
                         val data = block()
                         addJson(file, data)
                         report.put(id, JSONObject().put("status", "success").put("records", data.length()))
+                    } catch (e: ArchiveSizeLimitException) {
+                        throw e
                     } catch (e: SecurityException) {
                         report.put(id, JSONObject().put("status", "permission_denied").put("detail", e.message ?: "Permission denied"))
+                    } catch (e: ArchiveSizeLimitException) {
+                        throw e
                     } catch (e: Exception) {
                         report.put(id, JSONObject().put("status", "error").put("detail", e.message ?: e.javaClass.simpleName))
                     }
@@ -84,8 +88,12 @@ object BackupExporter {
                         val mms = exportMms(context, zip)
                         addJson("mms.json", mms)
                         report.put("mms", JSONObject().put("status", "success").put("records", mms.length()))
+                    } catch (e: ArchiveSizeLimitException) {
+                        throw e
                     } catch (e: SecurityException) {
                         report.put("mms", JSONObject().put("status", "permission_denied").put("detail", e.message ?: "MMS permission denied"))
+                    } catch (e: ArchiveSizeLimitException) {
+                        throw e
                     } catch (e: Exception) {
                         report.put("mms", JSONObject().put("status", "error").put("detail", e.message ?: e.javaClass.simpleName))
                     }
@@ -99,6 +107,8 @@ object BackupExporter {
                             .put("status", "success")
                             .put("records", pending.length())
                             .put("detail", "Raw incoming MMS payloads are preserved for later recovery; they are not decoded into the messaging inbox."))
+                    } catch (e: ArchiveSizeLimitException) {
+                        throw e
                     } catch (e: Exception) {
                         report.put("pending_mms", JSONObject().put("status", "error").put("detail", e.message ?: e.javaClass.simpleName))
                     }
@@ -115,8 +125,12 @@ object BackupExporter {
                         val index = exportDocuments(context, tree, zip)
                         addJson("documents-index.json", index)
                         report.put("documents", JSONObject().put("status", "success").put("records", index.length()))
+                    } catch (e: ArchiveSizeLimitException) {
+                        throw e
                     } catch (e: SecurityException) {
                         report.put("documents", JSONObject().put("status", "permission_denied").put("detail", e.message ?: "Folder access denied"))
+                    } catch (e: ArchiveSizeLimitException) {
+                        throw e
                     } catch (e: Exception) {
                         report.put("documents", JSONObject().put("status", "error").put("detail", e.message ?: e.javaClass.simpleName))
                     }
@@ -195,8 +209,12 @@ object BackupExporter {
                         }
                         addJson("$id-index.json", index)
                         report.put(id, JSONObject().put("status", "success").put("records", index.length()))
+                    } catch (e: ArchiveSizeLimitException) {
+                        throw e
                     } catch (e: SecurityException) {
                         report.put(id, JSONObject().put("status", "permission_denied").put("detail", e.message ?: "Media permission denied"))
+                    } catch (e: ArchiveSizeLimitException) {
+                        throw e
                     } catch (e: Exception) {
                         report.put(id, JSONObject().put("status", "error").put("detail", e.message ?: e.javaClass.simpleName))
                     }
@@ -611,6 +629,36 @@ object BackupExporter {
     }
 
 
+
+    private class ArchiveSizeLimitException : java.io.IOException(
+        "The backup archive exceeds the 1 GiB size limit. Reduce the selected data and try again."
+    )
+
+    /** Counts the compressed ZIP payload, excluding the encryption header and GCM tag. */
+    private class ArchiveLimitOutputStream(
+        output: java.io.OutputStream,
+        private val limit: Long
+    ) : java.io.FilterOutputStream(output) {
+        private var written = 0L
+
+        override fun write(value: Int) {
+            ensureCapacity(1)
+            out.write(value)
+            written++
+        }
+
+        override fun write(buffer: ByteArray, offset: Int, length: Int) {
+            ensureCapacity(length)
+            out.write(buffer, offset, length)
+            written += length
+        }
+
+        private fun ensureCapacity(length: Int) {
+            if (length < 0 || written > limit - length) throw ArchiveSizeLimitException()
+        }
+    }
+
+    private const val MAX_ARCHIVE_BYTES = 1_073_741_824L
     private const val MAX_DOCUMENT_BYTES = 1_073_741_824L
     private const val MAX_DOCUMENT_TOTAL_BYTES = 10_737_418_240L
 
