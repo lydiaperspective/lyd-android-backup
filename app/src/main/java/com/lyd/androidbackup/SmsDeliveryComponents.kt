@@ -60,7 +60,7 @@ class MmsDeliverReceiver : BroadcastReceiver() {
             val destination = java.io.File(directory, "mms-${System.currentTimeMillis()}.pdu")
             destination.writeBytes(payload)
         }.onFailure { Log.e("LydSms", "Could not retain incoming MMS payload", it) }
-        notifyUser(context, "MMS received", "The MMS payload was retained by Lyd, but MMS display and system-inbox import are not implemented yet.")
+        notifyUser(context, "MMS received", "The MMS payload was retained privately. It has not been imported into the system messaging database.")
     }
 }
 
