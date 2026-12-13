@@ -48,7 +48,7 @@ object SmsRoleCoordinator {
     }
 
     fun defaultAppsSettingsIntent(): Intent =
-        Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
 
     fun clearPreviousDefault(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
