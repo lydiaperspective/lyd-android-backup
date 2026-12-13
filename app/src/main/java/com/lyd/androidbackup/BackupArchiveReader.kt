@@ -735,7 +735,7 @@ object BackupCalendarRestorer {
                 event.optString("rdate").takeIf { it.isNotBlank() && it != "null" }?.let { put(CalendarContract.Events.RDATE, it) }
                 event.optString("exdate").takeIf { it.isNotBlank() && it != "null" }?.let { put(CalendarContract.Events.EXDATE, it) }
                 event.optString("duration").takeIf { it.isNotBlank() && it != "null" }?.let { put(CalendarContract.Events.DURATION, it) }
-                event.optString("organizer").takeIf { it.isNotBlank() && it != "null" }?.let { put(CalendarContract.Events.ORGANIZER, it) }
+                // Organizer is provider-managed on many Android calendar implementations.
                 if (!event.isNull("event_color")) put(CalendarContract.Events.EVENT_COLOR, event.optInt("event_color"))
             }
             val eventUri = resolver.insert(CalendarContract.Events.CONTENT_URI, values)
