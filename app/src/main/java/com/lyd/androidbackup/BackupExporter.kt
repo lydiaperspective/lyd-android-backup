@@ -145,6 +145,14 @@ object BackupExporter {
                                 while (cursor.moveToNext()) {
                                     val mediaId = cursor.getLong(idColumn)
                                     val displayName = cursor.getString(nameColumn) ?: "media"
+                                    val mediaSize = cursor.getLong(sizeColumn)
+                                    // Keep each exported media entry within the archive reader's
+                                    // 1 GiB per-entry verification limit.
+                                    if (mediaSize < 0L || mediaSize > 1_073_741_824L) {
+                                        throw IllegalStateException(
+                                            "Media item $displayName has an unknown or unsupported size (maximum 1 GiB)."
+                                        )
+                                    }
                                     val safeName = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_")
                                     val contentUri = collection.buildUpon().appendPath(mediaId.toString()).build()
                                     val entryName = "$folder/${mediaId}_$safeName"
@@ -157,7 +165,7 @@ object BackupExporter {
                                         .put("archive_path", entryName)
                                         .put("display_name", displayName)
                                         .put("mime_type", cursor.getString(mimeColumn))
-                                        .put("size_bytes", cursor.getLong(sizeColumn))
+                                        .put("size_bytes", mediaSize)
                                         .put("date_added_epoch_seconds", cursor.getLong(dateColumn))
                                         .put("relative_path", cursor.getString(pathColumn)))
                                 }
