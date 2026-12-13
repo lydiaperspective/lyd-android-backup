@@ -126,6 +126,7 @@ object BackupArchiveReader {
         val entries = zip.entries()
         var count = 0
         var declaredTotal = 0L
+        var actualTotal = 0L
         val maxEntries = 200_000
         val maxDeclaredTotal = 10L * 1024 * 1024 * 1024
 
@@ -155,8 +156,12 @@ object BackupArchiveReader {
                         val read = input.read(buffer)
                         if (read < 0) break
                         actualEntryBytes += read
+                        actualTotal += read
                         if (actualEntryBytes > MAX_ARCHIVE_BYTES) {
                             throw IOException("An archive entry exceeds the 1 GB safety limit.")
+                        }
+                        if (actualTotal > maxDeclaredTotal) {
+                            throw IOException("The backup's actual uncompressed size exceeds the 10 GB safety limit.")
                         }
                     }
                 }
