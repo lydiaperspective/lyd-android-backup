@@ -1,6 +1,7 @@
 package com.lyd.androidbackup
 
 import android.content.Context
+import androidx.documentfile.provider.DocumentFile
 import android.net.Uri
 import android.provider.CallLog
 import android.provider.ContactsContract
@@ -27,7 +28,7 @@ import java.util.zip.ZipOutputStream
  * is isolated so a permission or provider failure is recorded in the manifest.
  */
 object BackupExporter {
-    fun export(context: Context, destination: Uri, selected: Set<String>, password: CharArray) {
+    fun export(context: Context, destination: Uri, selected: Set<String>, password: CharArray, documentsTree: Uri? = null) {
         val resolver = context.contentResolver
         val report = JSONObject()
         val createdAt = System.currentTimeMillis()
@@ -104,6 +105,21 @@ object BackupExporter {
                 }
                 runCategory("apps", "installed-apps.json") { exportApps(context) }
                 runCategory("settings", "device-settings.json") { exportSettings(context) }
+
+                if ("documents" in selected) {
+                    try {
+                        val tree = documentsTree?.let { DocumentFile.fromTreeUri(context, it) }
+                            ?: throw IllegalStateException("Choose a documents folder before starting this backup.")
+                        if (!tree.isDirectory || !tree.canRead()) throw SecurityException("The selected documents folder is not readable.")
+                        val index = exportDocuments(context, tree, zip)
+                        addJson("documents-index.json", index)
+                        report.put("documents", JSONObject().put("status", "success").put("records", index.length()))
+                    } catch (e: SecurityException) {
+                        report.put("documents", JSONObject().put("status", "permission_denied").put("detail", e.message ?: "Folder access denied"))
+                    } catch (e: Exception) {
+                        report.put("documents", JSONObject().put("status", "error").put("detail", e.message ?: e.javaClass.simpleName))
+                    }
+                }
 
                 fun exportMediaCategory(id: String, collections: List<Pair<android.net.Uri, String>>) {
                     if (id !in selected) return
@@ -403,6 +419,60 @@ object BackupExporter {
                 .put("size_bytes", file.length())
                 .put("last_modified_epoch_ms", file.lastModified()))
         }
+        return result
+    }
+
+
+    private const val MAX_DOCUMENT_BYTES = 1_073_741_824L
+    private const val MAX_DOCUMENT_TOTAL_BYTES = 10_737_418_240L
+
+    /** Exports files beneath a user-selected SAF tree; only relative names enter the archive. */
+    private fun exportDocuments(context: Context, root: DocumentFile, zip: ZipOutputStream): JSONArray {
+        val result = JSONArray()
+        var totalBytes = 0L
+        var fileNumber = 0
+        fun visit(directory: DocumentFile, parentPath: String) {
+            for (child in directory.listFiles()) {
+                val name = (child.name ?: "document")
+                    .replace(Regex("[\\\\/\\u0000-\\u001F]"), "_").take(240)
+                val relative = if (parentPath.isEmpty()) name else "$parentPath/$name"
+                if (child.isDirectory) {
+                    visit(child, relative)
+                    continue
+                }
+                if (!child.isFile) continue
+                if (child.length() > MAX_DOCUMENT_BYTES) throw IllegalStateException("$name exceeds the 1 GB per-file backup limit.")
+                val archivePath = "documents/file-$fileNumber"
+                fileNumber++
+                zip.putNextEntry(ZipEntry(archivePath))
+                var copied = 0L
+                try {
+                    val input = context.contentResolver.openInputStream(child.uri)
+                        ?: throw IllegalStateException("Could not read $relative.")
+                    input.use {
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val count = it.read(buffer)
+                            if (count < 0) break
+                            copied += count
+                            totalBytes += count
+                            if (copied > MAX_DOCUMENT_BYTES) throw IllegalStateException("$name exceeds the 1 GB per-file backup limit.")
+                            if (totalBytes > MAX_DOCUMENT_TOTAL_BYTES) throw IllegalStateException("Documents exceed the 10 GB total backup limit.")
+                            zip.write(buffer, 0, count)
+                        }
+                    }
+                } finally {
+                    zip.closeEntry()
+                }
+                result.put(JSONObject()
+                    .put("archive_path", archivePath)
+                    .put("relative_path", relative)
+                    .put("display_name", name)
+                    .put("mime_type", child.type ?: "application/octet-stream")
+                    .put("size_bytes", copied))
+            }
+        }
+        visit(root, "")
         return result
     }
 
