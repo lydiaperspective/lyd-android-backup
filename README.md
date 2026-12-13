@@ -7,13 +7,14 @@ A native Kotlin/Jetpack Compose Android backup utility for user-accessible devic
 - Material 3 dark interface with independent category switches.
 - Destination choices for phone storage, USB-C storage and network storage.
 - Android Storage Access Framework file picker for choosing the final archive location.
+- Partial backups continue when individual permissions are denied; inaccessible categories are recorded in the manifest.
 - Password-protected archive with a versioned `manifest.json` inside an encrypted ZIP payload.
 - AES-256-GCM authenticated encryption, using a fresh random salt and nonce per archive.
 - PBKDF2-HMAC-SHA256 password-based key derivation (210,000 iterations).
 - Contacts export to JSON (names, phone numbers and email addresses).
 - Call-log export to JSON.
 - SMS export to JSON, subject to Android permission availability.
-- Launcher-visible installed-app inventory (package, version and label).
+- Launcher-visible installed-app inventory (package, version and label; no APK extraction).
 - Per-category error reporting inside the archive manifest.
 
 ## Backup destinations
