@@ -317,7 +317,10 @@ private fun BackupHome() {
         val required = buildList {
             if ("contacts" in pendingCategories) add(Manifest.permission.READ_CONTACTS)
             if ("call_logs" in pendingCategories) add(Manifest.permission.READ_CALL_LOG)
-            if ("sms" in pendingCategories) add(Manifest.permission.READ_SMS)
+            if ("sms" in pendingCategories) {
+                add(Manifest.permission.READ_SMS)
+                if (android.os.Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+            }
             if ("photos" in pendingCategories) {
                 if (android.os.Build.VERSION.SDK_INT >= 33) {
                     add(Manifest.permission.READ_MEDIA_IMAGES)
