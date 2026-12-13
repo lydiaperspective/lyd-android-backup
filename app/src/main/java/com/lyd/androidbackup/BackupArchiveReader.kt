@@ -401,3 +401,94 @@ object BackupSmsRestorer {
         return restored
     }
 }
+
+
+object BackupMmsRestorer {
+    private const val MAX_PART_BYTES = 1_073_741_824L
+
+    fun restore(context: Context, messages: JSONArray, archive: File): Int {
+        val resolver = context.contentResolver
+        var restored = 0
+        ZipFile(archive).use { zip ->
+            for (index in 0 until messages.length()) {
+                val message = messages.optJSONObject(index) ?: continue
+                val dateSeconds = message.optLong("date_epoch_seconds", 0L)
+                if (dateSeconds <= 0L) continue
+                val box = message.optInt("message_box", 1)
+                if (box !in 1..4) continue
+
+                val values = ContentValues().apply {
+                    put("msg_box", box)
+                    put("date", dateSeconds)
+                    put("date_sent", message.optLong("date_sent_epoch_seconds", dateSeconds))
+                    put("read", if (message.optBoolean("read", false)) 1 else 0)
+                    put("seen", if (message.optBoolean("read", false)) 1 else 0)
+                    message.optString("subject").takeIf { it.isNotBlank() && it != "null" }?.let { put("sub", it) }
+                    message.optString("content_type").takeIf { it.isNotBlank() && it != "null" }?.let { put("ct", it) }
+                    put("m_size", message.optLong("size_bytes", 0L).coerceAtLeast(0L))
+                }
+                val messageUri = resolver.insert(Telephony.Mms.CONTENT_URI, values)
+                    ?: throw IOException("Android did not accept MMS record ${index + 1}.")
+                try {
+                    val messageId = android.content.ContentUris.parseId(messageUri)
+                    val addresses = message.optJSONArray("addresses") ?: JSONArray()
+                    for (i in 0 until addresses.length()) {
+                        val address = addresses.optJSONObject(i) ?: continue
+                        val value = address.optString("address").takeIf { it.isNotBlank() && it != "null" } ?: continue
+                        val addressValues = ContentValues().apply {
+                            put("msg_id", messageId)
+                            put("address", value)
+                            put("type", address.optInt("type", 151))
+                            put("charset", address.optInt("charset", 106))
+                        }
+                        if (resolver.insert(Telephony.Mms.Addr.CONTENT_URI, addressValues) == null) {
+                            throw IOException("Android could not restore an MMS address.")
+                        }
+                    }
+
+                    val parts = message.optJSONArray("parts") ?: JSONArray()
+                    for (i in 0 until parts.length()) {
+                        val part = parts.optJSONObject(i) ?: continue
+                        val partValues = ContentValues().apply {
+                            put("mid", messageId)
+                            put("seq", part.optInt("sequence", i))
+                            put("ct", part.optString("content_type").takeIf { it.isNotBlank() && it != "null" } ?: "application/octet-stream")
+                            put("chset", part.optInt("charset", 106))
+                            part.optString("name").takeIf { it.isNotBlank() && it != "null" }?.let { put("name", it) }
+                            part.optString("filename").takeIf { it.isNotBlank() && it != "null" }?.let { put("fn", it) }
+                            part.optString("text").takeIf { it.isNotBlank() && it != "null" }?.let { put("text", it) }
+                        }
+                        val partUri = resolver.insert(Telephony.Mms.Part.CONTENT_URI, partValues)
+                            ?: throw IOException("Android could not create an MMS part.")
+                        val archivePath = part.optString("archive_path")
+                        if (archivePath.isNotBlank() && archivePath != "null") {
+                            if (!archivePath.startsWith("mms/parts/") || archivePath.contains("..") || archivePath.startsWith("/")) {
+                                throw IOException("The MMS attachment path is invalid.")
+                            }
+                            val source = zip.getEntry(archivePath) ?: throw IOException("An MMS attachment is missing from the archive.")
+                            if (source.size > MAX_PART_BYTES) throw IOException("An MMS attachment exceeds the 1 GB restore limit.")
+                            zip.getInputStream(source).use { input ->
+                                resolver.openOutputStream(partUri, "w")?.use { output ->
+                                    val buffer = ByteArray(64 * 1024)
+                                    var total = 0L
+                                    while (true) {
+                                        val count = input.read(buffer)
+                                        if (count < 0) break
+                                        total += count
+                                        if (total > MAX_PART_BYTES) throw IOException("An MMS attachment exceeds the 1 GB restore limit.")
+                                        output.write(buffer, 0, count)
+                                    }
+                                } ?: throw IOException("Android could not write an MMS attachment.")
+                            }
+                        }
+                    }
+                    restored++
+                } catch (error: Exception) {
+                    resolver.delete(messageUri, null, null)
+                    throw error
+                }
+            }
+        }
+        return restored
+    }
+}
