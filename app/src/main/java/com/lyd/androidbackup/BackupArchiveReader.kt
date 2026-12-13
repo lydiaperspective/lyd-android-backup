@@ -381,6 +381,14 @@ object BackupSmsRestorer {
             if (date <= 0L) continue
             val type = message.optInt("type", Telephony.Sms.MESSAGE_TYPE_INBOX)
             if (type !in Telephony.Sms.MESSAGE_TYPE_INBOX..Telephony.Sms.MESSAGE_TYPE_QUEUED) continue
+            val existing = resolver.query(
+                Telephony.Sms.CONTENT_URI,
+                arrayOf(Telephony.Sms._ID),
+                "${Telephony.Sms.ADDRESS}=? AND ${Telephony.Sms.DATE}=? AND ${Telephony.Sms.BODY}=? AND ${Telephony.Sms.TYPE}=?",
+                arrayOf(address, date.toString(), body, type.toString()),
+                null
+            )?.use { it.moveToFirst() } ?: false
+            if (existing) continue
             val threadId = Telephony.Threads.getOrCreateThreadId(context, address)
             val values = ContentValues().apply {
                 put(Telephony.Sms.ADDRESS, address)
@@ -416,6 +424,15 @@ object BackupMmsRestorer {
                 if (dateSeconds <= 0L) continue
                 val box = message.optInt("message_box", 1)
                 if (box !in 1..4) continue
+                val subject = message.optString("subject").takeIf { it.isNotBlank() && it != "null" }
+                val duplicate = resolver.query(
+                    Telephony.Mms.CONTENT_URI,
+                    arrayOf("_id"),
+                    "date=? AND msg_box=? AND sub=?",
+                    arrayOf(dateSeconds.toString(), box.toString(), subject ?: ""),
+                    null
+                )?.use { it.moveToFirst() } ?: false
+                if (duplicate) continue
 
                 val values = ContentValues().apply {
                     put("msg_box", box)
@@ -423,7 +440,7 @@ object BackupMmsRestorer {
                     put("date_sent", message.optLong("date_sent_epoch_seconds", dateSeconds))
                     put("read", if (message.optBoolean("read", false)) 1 else 0)
                     put("seen", if (message.optBoolean("read", false)) 1 else 0)
-                    message.optString("subject").takeIf { it.isNotBlank() && it != "null" }?.let { put("sub", it) }
+                    subject?.let { put("sub", it) }
                     message.optString("content_type").takeIf { it.isNotBlank() && it != "null" }?.let { put("ct", it) }
                     put("m_size", message.optLong("size_bytes", 0L).coerceAtLeast(0L))
                 }
