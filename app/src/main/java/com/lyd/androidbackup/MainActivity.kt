@@ -406,7 +406,7 @@ private fun BackupHome() {
         if (smsRoleWasTemporary && SmsRoleCoordinator.isDefaultSmsApp(context)) {
             smsReturnLabel = SmsRoleCoordinator.previousDefaultLabel(context)
             showSmsReturnDialog = true
-        } else if (SmsRoleCoordinator.previousDefaultPackage(context) != null && !SmsRoleCoordinator.isDefaultSmsApp(context)) {
+        } else if (SmsRoleCoordinator.isTemporaryHandoff(context) && !SmsRoleCoordinator.isDefaultSmsApp(context)) {
             SmsRoleCoordinator.clearPreviousDefault(context)
         }
     }
