@@ -82,6 +82,7 @@ private fun BackupHome() {
     var settingsRestored by remember { mutableStateOf(false) }
     var smsRestored by remember { mutableStateOf(false) }
     var pendingSmsRoleRequest by remember { mutableStateOf(false) }
+    var pendingSmsAction by remember { mutableStateOf("none") }
     var showSmsReturnDialog by remember { mutableStateOf(false) }
     var smsReturnLabel by remember { mutableStateOf<String?>(null) }
     var smsRoleWasTemporary by remember { mutableStateOf(false) }
@@ -233,6 +234,35 @@ private fun BackupHome() {
         }
     }
 
+    fun finishSmsMaintenance() {
+        if (smsRoleWasTemporary && SmsRoleCoordinator.previousDefaultPackage(context) != null) {
+            smsReturnLabel = SmsRoleCoordinator.previousDefaultLabel(context)
+            showSmsReturnDialog = true
+        }
+        pendingSmsAction = "none"
+    }
+
+    fun restoreSmsNow() {
+        val inspected = archiveInspection ?: return
+        working = true
+        status = "Restoring SMS text messages…"
+        scope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching { BackupSmsRestorer.restore(context, inspected.sms) }
+            }
+            working = false
+            outcome.fold(
+                onSuccess = {
+                    smsRestored = true
+                    status = "Restored $it SMS text messages. MMS and RCS are not included."
+                },
+                onFailure = {
+                    status = "SMS restore failed: ${it.message ?: "Unknown error"}"
+                }
+            )
+            finishSmsMaintenance()
+        }
+    }
     fun restoreSettingsNow() {
         val inspected = archiveInspection ?: return
         working = true
@@ -326,8 +356,10 @@ private fun BackupHome() {
                 return
             }
             SmsRoleCoordinator.rememberPreviousDefault(context)
+            pendingSmsAction = "backup"
             val request = SmsRoleCoordinator.requestRoleIntent(context)
             if (request == null) {
+                pendingSmsAction = "none"
                 status = "Android could not start the SMS role request."
             } else {
                 smsRoleLauncher.launch(request)
@@ -337,10 +369,43 @@ private fun BackupHome() {
         }
     }
 
+    fun requestSmsRestore() {
+        if (SmsRoleCoordinator.isDefaultSmsApp(context)) {
+            restoreSmsNow()
+            return
+        }
+        if (!SmsRoleCoordinator.isRoleAvailable(context)) {
+            status = "This device does not offer the Android default SMS role."
+            return
+        }
+        SmsRoleCoordinator.rememberPreviousDefault(context)
+        pendingSmsAction = "restore"
+        val request = SmsRoleCoordinator.requestRoleIntent(context)
+        if (request == null) {
+            pendingSmsAction = "none"
+            status = "Android could not start the SMS role request."
+        } else {
+            smsRoleLauncher.launch(request)
+        }
+    }
+
+    val smsReturnSettingsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (!SmsRoleCoordinator.isDefaultSmsApp(context)) {
+            SmsRoleCoordinator.clearPreviousDefault(context)
+            smsRoleWasTemporary = false
+            showSmsReturnDialog = false
+            status = "Default SMS app changed back from Lyd."
+        } else {
+            status = "Lyd is still the default SMS app. Choose your previous messaging app in Android Default apps settings."
+        }
+    }
     LaunchedEffect(pendingSmsRoleRequest) {
         if (pendingSmsRoleRequest) {
             pendingSmsRoleRequest = false
-            requestDestinationPermissions()
+            if (pendingSmsAction == "restore") restoreSmsNow()
+            else requestDestinationPermissions()
         }
     }
     fun launchDestinationPicker() {
