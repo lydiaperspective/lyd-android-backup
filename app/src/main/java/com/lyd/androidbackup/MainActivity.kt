@@ -225,9 +225,11 @@ private fun BackupHome() {
             outcome.fold(
                 onSuccess = {
                     contactsRestored = true
+                    recordRestoreReport("Contacts", "success", "Restored $it contacts; likely duplicates were skipped.")
                     status = "Restored $it contacts. Likely matches by name and phone/email were skipped; no existing contacts were deleted."
                 },
                 onFailure = {
+                    recordRestoreReport("Contacts", "failed", it.message ?: "Unknown error")
                     status = "Contact restore failed: ${it.message ?: "Unknown error"}"
                 }
             )
@@ -253,9 +255,11 @@ private fun BackupHome() {
             outcome.fold(
                 onSuccess = {
                     callLogsRestored = true
+                    recordRestoreReport("Call history", "success", "Restored $it entries.")
                     status = "Restored $it call-log entries. Existing history was not removed; duplicates may be created."
                 },
                 onFailure = {
+                    recordRestoreReport("Call history", "failed", it.message ?: "Unknown error")
                     status = "Call-log restore failed: ${it.message ?: "Unknown error"}"
                 }
             )
@@ -282,9 +286,11 @@ private fun BackupHome() {
             outcome.fold(
                 onSuccess = {
                     calendarRestored = true
+                    recordRestoreReport("Calendar", "success", "Restored $it events; matching events were skipped.")
                     status = "Restored $it calendar events. Existing events were kept; matching events were skipped."
                 },
                 onFailure = {
+                    recordRestoreReport("Calendar", "failed", it.message ?: "Unknown error")
                     status = "Calendar restore failed: ${it.message ?: "Unknown error"}"
                 }
             )
@@ -314,9 +320,12 @@ private fun BackupHome() {
             outcome.fold(
                 onSuccess = {
                     mediaRestored = true
+                    recordRestoreReport("Photos and videos", "success", "Restored ${it.photosAndVideos} files.")
+                    recordRestoreReport("Audio", "success", "Restored ${it.audio} files.")
                     status = "Restored ${it.photosAndVideos} photos/videos and ${it.audio} audio files."
                 },
                 onFailure = {
+                    recordRestoreReport("Media", "failed_or_partial", it.message ?: "Unknown error; earlier files may already have been restored.")
                     status = "Media restore stopped: ${it.message ?: "Unknown error"}. Items already restored remain in your library."
                 }
             )
@@ -348,9 +357,12 @@ private fun BackupHome() {
             outcome.fold(
                 onSuccess = {
                     smsRestored = true
+                    recordRestoreReport("SMS", "success", "Restored ${it.first} messages.")
+                    recordRestoreReport("MMS", "success", "Restored ${it.second} messages; preserved ${it.third} payloads privately.")
                     status = "Restored ${it.first} SMS text messages, ${it.second} MMS messages and preserved ${it.third} incoming MMS payloads privately. RCS is not included."
                 },
                 onFailure = {
+                    recordRestoreReport("SMS/MMS", "failed_or_partial", it.message ?: "Unknown error; earlier inserts may have completed.")
                     status = "SMS restore failed: ${it.message ?: "Unknown error"}"
                 }
             )
@@ -369,9 +381,11 @@ private fun BackupHome() {
             outcome.fold(
                 onSuccess = {
                     settingsRestored = true
+                    recordRestoreReport("System settings", "success", "Restored $it settings.")
                     status = "Restored $it system settings."
                 },
                 onFailure = {
+                    recordRestoreReport("System settings", "failed_or_partial", it.message ?: "Unknown error; earlier settings may have changed.")
                     status = "Settings restore failed: ${it.message ?: "Unknown error"}"
                 }
             )
@@ -411,8 +425,8 @@ private fun BackupHome() {
                     }
                     working = false
                     outcome.fold(
-                        onSuccess = { count -> documentsRestored = true; status = "Restored " + count + " documents. Existing files were kept; conflicting names received a restored suffix." },
-                        onFailure = { error -> status = "Document restore stopped: " + (error.message ?: "Unknown error") + ". Files already restored remain in the selected folder." }
+                        onSuccess = { count -> documentsRestored = true; recordRestoreReport("Documents", "success", "Restored $count documents."); status = "Restored " + count + " documents. Existing files were kept; conflicting names received a restored suffix." },
+                        onFailure = { error -> recordRestoreReport("Documents", "failed_or_partial", error.message ?: "Unknown error; earlier files may have been restored."); status = "Document restore stopped: " + (error.message ?: "Unknown error") + ". Files already restored remain in the selected folder." }
                     )
                 }
             }
