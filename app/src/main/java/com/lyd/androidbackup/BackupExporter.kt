@@ -248,6 +248,38 @@ object BackupExporter {
                             .put("type", emails.getInt(1)))
                     }
                 }
+                val dataColumns = arrayOf(
+                    ContactsContract.Data.MIMETYPE,
+                    ContactsContract.Data.DATA1, ContactsContract.Data.DATA2,
+                    ContactsContract.Data.DATA3, ContactsContract.Data.DATA4,
+                    ContactsContract.Data.DATA5, ContactsContract.Data.DATA6,
+                    ContactsContract.Data.DATA7, ContactsContract.Data.DATA8,
+                    ContactsContract.Data.DATA9, ContactsContract.Data.DATA10,
+                    ContactsContract.Data.DATA11, ContactsContract.Data.DATA12,
+                    ContactsContract.Data.DATA13, ContactsContract.Data.DATA14
+                )
+                val dataRows = JSONArray()
+                resolver.query(
+                    ContactsContract.Data.CONTENT_URI,
+                    dataColumns,
+                    "${ContactsContract.Data.CONTACT_ID}=?",
+                    arrayOf(id),
+                    null
+                )?.use { rows ->
+                    while (rows.moveToNext()) {
+                        val mime = rows.getString(0) ?: continue
+                        if (mime == ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE ||
+                            mime == ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE ||
+                            mime == ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE ||
+                            mime == ContactsContract.CommonDataKinds.Photo.CONTENT_ITEM_TYPE) continue
+                        val values = JSONObject()
+                        for (column in 1 until dataColumns.size) {
+                            if (!rows.isNull(column)) values.put("data${column}", rows.getString(column))
+                        }
+                        dataRows.put(JSONObject().put("mime_type", mime).put("values", values))
+                    }
+                }
+                contact.put("data_rows", dataRows)
                 result.put(contact)
             }
         }
