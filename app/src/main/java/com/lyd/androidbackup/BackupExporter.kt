@@ -126,6 +126,8 @@ object BackupExporter {
                     if (id !in selected) return
                     try {
                         val index = JSONArray()
+                        var categoryBytes = 0L
+                        val maxCategoryBytes = 10L * 1024 * 1024 * 1024
                         val columns = arrayOf(
                             MediaStore.MediaColumns._ID,
                             MediaStore.MediaColumns.DISPLAY_NAME,
@@ -158,8 +160,28 @@ object BackupExporter {
                                     val entryName = "$folder/${mediaId}_$safeName"
                                     resolver.openInputStream(contentUri)?.use { input ->
                                         zip.putNextEntry(ZipEntry(entryName))
-                                        input.copyTo(zip)
-                                        zip.closeEntry()
+                                        var copied = 0L
+                                        try {
+                                            val buffer = ByteArray(64 * 1024)
+                                            while (true) {
+                                                val count = input.read(buffer)
+                                                if (count < 0) break
+                                                copied += count
+                                                categoryBytes += count
+                                                if (copied > 1_073_741_824L) {
+                                                    throw IllegalStateException("$displayName exceeds the 1 GiB per-file backup limit.")
+                                                }
+                                                if (categoryBytes > maxCategoryBytes) {
+                                                    throw IllegalStateException("The $id category exceeds the 10 GiB backup limit.")
+                                                }
+                                                zip.write(buffer, 0, count)
+                                            }
+                                        } finally {
+                                            zip.closeEntry()
+                                        }
+                                        if (copied != mediaSize) {
+                                            throw IllegalStateException("$displayName changed or reported an inconsistent size during backup.")
+                                        }
                                     } ?: throw IllegalStateException("Could not read media item $displayName")
                                     index.put(JSONObject()
                                         .put("archive_path", entryName)
