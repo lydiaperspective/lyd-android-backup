@@ -1,6 +1,7 @@
 package com.lyd.androidbackup
 
 import android.content.Context
+import android.bluetooth.BluetoothManager
 import androidx.documentfile.provider.DocumentFile
 import android.net.Uri
 import android.provider.CallLog
@@ -112,6 +113,7 @@ object BackupExporter {
                 runCategory("calendar", "calendar-events.json") { exportCalendarEvents(context) }
                 runCategory("apps", "installed-apps.json") { exportApps(context) }
                 runCategory("settings", "device-settings.json") { exportSettings(context) }
+                runCategory("bluetooth", "bluetooth-devices.json") { exportBluetoothDevices(context) }
 
                 if ("documents" in selected) {
                     try {
@@ -707,6 +709,38 @@ object BackupExporter {
             }
         }
         visit(root, "", 0)
+        return result
+    }
+
+
+    /** Exports bonded-device references; Android requires user-driven re-pairing on restore. */
+    private fun exportBluetoothDevices(context: Context): JSONArray {
+        val result = JSONArray()
+        val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+            ?: return result
+        val adapter = manager.adapter ?: return result
+        @Suppress("MissingPermission")
+        val devices = adapter.bondedDevices ?: emptySet()
+        for (device in devices.sortedBy { it.name.orEmpty().lowercase() }) {
+            @Suppress("MissingPermission")
+            val name = device.name.orEmpty()
+            @Suppress("MissingPermission")
+            val address = device.address.orEmpty()
+            @Suppress("MissingPermission")
+            val type = device.type
+            @Suppress("MissingPermission")
+            val bondState = device.bondState
+            result.put(JSONObject()
+                .put("name", name)
+                .put("address", address)
+                .put("device_type", when (type) {
+                    android.bluetooth.BluetoothDevice.DEVICE_TYPE_CLASSIC -> "classic"
+                    android.bluetooth.BluetoothDevice.DEVICE_TYPE_LE -> "low_energy"
+                    android.bluetooth.BluetoothDevice.DEVICE_TYPE_DUAL -> "dual_mode"
+                    else -> "unknown"
+                })
+                .put("bond_state", bondState))
+        }
         return result
     }
 
