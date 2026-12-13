@@ -20,6 +20,8 @@ A native Kotlin/Jetpack Compose Android backup utility for user-accessible devic
 - Per-category error reporting inside the archive manifest.
 - Archive verification: decrypts into private cache storage, checks the AES-GCM authentication tag, validates the format/version and reads the manifest and data indexes before enabling restore.
 - Contacts restore with a preview and explicit user confirmation; requires Contacts write permission.
+- Call-log restore with explicit confirmation; requires Call Log write permission and is subject to Android/provider restrictions.
+- Photos, videos and audio restore from the authenticated archive into new `Pictures/Lyd Backup`, `Movies/Lyd Backup` and `Music/Lyd Backup` media folders. Existing files are not overwritten.
 
 ## Backup destinations
 
@@ -41,7 +43,7 @@ This is not a complete device image and cannot clone every part of Android:
 - RCS messages are not exposed through a general public Android backup API. Google Messages controls its RCS implementation and storage.
 - SMS restore requires the app to hold the default SMS role. This MVP only exports SMS; it does not restore messages.
 - Contacts restore is implemented for names, phone numbers and email addresses. It adds contacts as new local records and may create duplicates; it does not merge or overwrite existing contacts.
-- Call-log, SMS, photos/videos and audio restore are not implemented yet. SMS restore still requires the app to hold Android's default SMS role.
+- SMS restore is not implemented yet and requires the app to hold Android's default SMS role. Call-log restore is implemented but depends on the device granting call-log write access. Media restore creates new library entries and does not overwrite existing files.
 - Installed-app export currently records launcher-visible app metadata only. It does not yet package APKs or app data.
 - Documents/downloads, device settings, scheduled backups, incremental backups and restore are planned, not implemented.
 - Android restricts SMS and call-log permissions and their distribution. Permission prompts may be unavailable or denied depending on device, installer and distribution channel.
