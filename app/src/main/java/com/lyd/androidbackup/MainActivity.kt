@@ -672,6 +672,19 @@ private fun BackupHome() {
     if (showRestorePreview && archiveInspection != null) {
         val inspected = archiveInspection!!
         val categories = inspected.manifest.optJSONObject("categories")
+        val createdAt = inspected.manifest.optLong("created_at_epoch_ms", 0L)
+        val formattedCreatedAt = if (createdAt > 0L) {
+            SimpleDateFormat("yyyy-MM-dd HH:mm:ss z", Locale.getDefault()).format(Date(createdAt))
+        } else {
+            "Unknown"
+        }
+        val sourceDevice = inspected.manifest.optJSONObject("device") ?: JSONObject()
+        val sourceDeviceLabel = listOf(
+            sourceDevice.optString("manufacturer").takeUnless { it.isNullOrBlank() || it == "null" },
+            sourceDevice.optString("model").takeUnless { it.isNullOrBlank() || it == "null" }
+        ).filterNotNull().joinToString(" ").ifBlank { "Unknown device" }
+        val sourceAndroid = sourceDevice.optString("android_release").takeUnless { it.isNullOrBlank() || it == "null" }
+            ?: "Unknown"
         AlertDialog(
             onDismissRequest = {
                 if (!working) {
@@ -687,7 +700,9 @@ private fun BackupHome() {
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text("The password and archive authentication tag are valid. The manifest and available data indexes were read successfully.")
-                    Text("Created: ${inspected.manifest.optLong("created_at_epoch_ms")}")
+                    Text("Created: $formattedCreatedAt")
+                    Text("Source device: $sourceDeviceLabel")
+                    Text("Source Android version: $sourceAndroid")
                     TextButton(
                         enabled = !working,
                         onClick = {
