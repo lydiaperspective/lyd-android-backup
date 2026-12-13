@@ -14,6 +14,8 @@ A native Kotlin/Jetpack Compose Android backup utility for user-accessible devic
 - Contacts export to JSON (names, phone numbers and email addresses).
 - Call-log export to JSON.
 - SMS export to JSON, subject to Android permission availability.
+- Photos and videos copied into the encrypted archive through MediaStore, subject to Android media permissions and photo-selection limits.
+- Audio files copied into the encrypted archive through MediaStore, subject to Android media permissions.
 - Launcher-visible installed-app inventory (package, version and label; no APK extraction).
 - Per-category error reporting inside the archive manifest.
 
@@ -38,7 +40,7 @@ This is not a complete device image and cannot clone every part of Android:
 - SMS restore requires the app to hold the default SMS role. This MVP only exports SMS; it does not restore messages.
 - Contacts and call-log restore are not implemented yet.
 - Installed-app export currently records launcher-visible app metadata only. It does not yet package APKs or app data.
-- Photos, videos, documents, audio, settings, scheduled backups, incremental backups and restore are planned, not implemented.
+- Documents/downloads, device settings, scheduled backups, incremental backups and restore are planned, not implemented.
 - Android restricts SMS and call-log permissions and their distribution. Permission prompts may be unavailable or denied depending on device, installer and distribution channel.
 
 The app must report inaccessible categories rather than imply that a backup is complete. Always verify an archive before relying on it as the only copy of important data.
