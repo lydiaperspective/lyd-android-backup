@@ -119,7 +119,7 @@ private fun BackupHome() {
             }
         } else {
             pendingCsvData = ""
-            status = "App checklist export cancelled."
+            status = "CSV export cancelled."
         }
     }
 
