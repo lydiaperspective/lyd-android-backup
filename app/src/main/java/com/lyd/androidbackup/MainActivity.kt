@@ -350,7 +350,8 @@ private fun BackupHome() {
         pendingSmsRoleRequest = SmsRoleCoordinator.isDefaultSmsApp(context)
         if (!pendingSmsRoleRequest) {
             SmsRoleCoordinator.clearPreviousDefault(context)
-            status = "Android did not make Lyd the default SMS app. SMS backup was not started."
+            pendingSmsAction = "none"
+            status = "Android did not make Lyd the default SMS app. SMS backup or restore was not started."
         } else {
             smsRoleWasTemporary = SmsRoleCoordinator.previousDefaultPackage(context) != null
             status = "Lyd is temporarily the default SMS app. Continuing the backup setup."
