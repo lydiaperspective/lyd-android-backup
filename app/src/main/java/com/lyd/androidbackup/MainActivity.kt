@@ -489,7 +489,7 @@ private fun BackupHome() {
             if (showLimits) {
                 item {
                     Text("Android restrictions", style = MaterialTheme.typography.titleMedium)
-                    Text("RCS messages and other apps' private data are not available through general public APIs. SMS restoration requires the default SMS role. Encrypted backup verification, contacts, call logs, media and selected system settings restore are supported. SMS restore needs the default SMS role.",
+                    Text("RCS messages and other apps' private data are not available through general public APIs. SMS text backup/restore temporarily requires the default SMS role; Android asks for approval and requires you to select your previous app again afterward. MMS and RCS are not included. Encrypted backup verification, contacts, call logs, media and selected system settings restore are supported. SMS restore needs the default SMS role.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -686,14 +686,14 @@ private fun BackupHome() {
                 }) { Text("Continue") }
             },
             dismissButton = {
-                TextButton(onClick = { showPasswordDialog = false; backupPassword = ""; passwordError = null }) { Text("Cancel") }
+                TextButton(onClick = { showPasswordDialog = false; backupPassword = ""; passwordError = null; if (smsRoleWasTemporary) { smsReturnLabel = SmsRoleCoordinator.previousDefaultLabel(context); showSmsReturnDialog = true; pendingSmsAction = "none" } }) { Text("Cancel") }
             }
         )
     }
 
     if (showDestinationPicker) {
         AlertDialog(
-            onDismissRequest = { showDestinationPicker = false },
+            onDismissRequest = { showDestinationPicker = false; if (smsRoleWasTemporary) { smsReturnLabel = SmsRoleCoordinator.previousDefaultLabel(context); showSmsReturnDialog = true; pendingSmsAction = "none" } },
             title = { Text("Choose backup destination") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
