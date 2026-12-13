@@ -1,8 +1,12 @@
 package com.lyd.androidbackup
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -13,7 +17,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -30,12 +42,64 @@ private fun LydBackupTheme(content: @Composable () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BackupHome() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val enabled = remember {
         mutableStateMapOf<String, Boolean>().apply {
             defaultCategories.forEach { put(it.id, it.enabledByDefault) }
         }
     }
     var showLimits by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("Choose categories, then create a backup archive.") }
+    var working by remember { mutableStateOf(false) }
+    var pendingCategories by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    val documentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        if (uri != null) {
+            working = true
+            status = "Creating backup…"
+            scope.launch {
+                val outcome = withContext(Dispatchers.IO) {
+                    runCatching { BackupExporter.export(context, uri, pendingCategories) }
+                }
+                working = false
+                status = outcome.fold(
+                    onSuccess = { "Backup archive created. Check the category results in manifest.json." },
+                    onFailure = { "Backup failed: ${it.message ?: "Unknown error"}" }
+                )
+            }
+        } else {
+            status = "Backup cancelled."
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        documentLauncher.launch("lyd-backup-$stamp.lydbackup")
+    }
+
+    fun beginBackup() {
+        if (working) return
+        pendingCategories = enabled.filterValues { it }.keys
+        val required = buildList {
+            if ("contacts" in pendingCategories) add(Manifest.permission.READ_CONTACTS)
+            if ("call_logs" in pendingCategories) add(Manifest.permission.READ_CALL_LOG)
+            if ("sms" in pendingCategories) add(Manifest.permission.READ_SMS)
+        }
+        val missing = required.filter {
+            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+        }.toTypedArray()
+        if (missing.isEmpty()) {
+            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+            documentLauncher.launch("lyd-backup-$stamp.lydbackup")
+        } else {
+            permissionLauncher.launch(missing)
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -59,15 +123,18 @@ private fun BackupHome() {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
                     Text("${enabled.values.count { it }} categories selected",
                         style = MaterialTheme.typography.labelLarge)
+                    Spacer(Modifier.height(8.dp))
+                    Text(status, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(10.dp))
                     Button(
-                        onClick = { /* Backup pipeline is added in the next implementation stage. */ },
+                        onClick = { beginBackup() },
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = enabled.values.any { it }
+                        enabled = enabled.values.any { it } && !working
                     ) {
                         Icon(Icons.Rounded.Backup, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Create backup")
+                        Text(if (working) "Working…" else "Create backup")
                     }
                 }
             }
@@ -82,7 +149,7 @@ private fun BackupHome() {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Choose what to back up", style = MaterialTheme.typography.titleMedium)
-                        Text("Each category can be selected independently. Android permissions and system roles determine what can actually be exported or restored.",
+                        Text("Select each category independently. The archive is saved to a location you choose. Categories that Android blocks or that are not implemented are clearly identified.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -91,7 +158,7 @@ private fun BackupHome() {
             if (showLimits) {
                 item {
                     Text("Android restrictions", style = MaterialTheme.typography.titleMedium)
-                    Text("RCS content and other apps' private data are not available to ordinary third-party apps. SMS restoration requires the default SMS role. Some permissions are restricted by Android and app-store policy.",
+                    Text("RCS messages and other apps' private data are not available through general public APIs. SMS restoration requires the default SMS role. This first backup implementation exports data; restore support is a separate development stage.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -112,7 +179,8 @@ private fun BackupHome() {
                         Switch(
                             checked = enabled[category.id] == true,
                             onCheckedChange = { enabled[category.id] = it },
-                            enabled = category.availability != CategoryAvailability.UNSUPPORTED
+                            enabled = category.availability != CategoryAvailability.UNSUPPORTED &&
+                                category.availability != CategoryAvailability.PLANNED && !working
                         )
                     }
                 }
@@ -124,8 +192,8 @@ private fun BackupHome() {
 private fun CategoryAvailability.label(): String = when (this) {
     CategoryAvailability.AVAILABLE -> "Available"
     CategoryAvailability.REQUIRES_PERMISSION -> "Requires permission"
-    CategoryAvailability.REQUIRES_DEFAULT_SMS_ROLE -> "Requires default SMS role"
+    CategoryAvailability.REQUIRES_DEFAULT_SMS_ROLE -> "Requires permission"
     CategoryAvailability.LIMITED -> "Limited by Android"
     CategoryAvailability.UNSUPPORTED -> "Not available through public APIs"
-    CategoryAvailability.PLANNED -> "Planned"
+    CategoryAvailability.PLANNED -> "Coming in a later build"
 }
